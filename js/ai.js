@@ -1,0 +1,154 @@
+/* =========================================================================
+   Hopture AI — minimax + alpha-beta, iterative deepening.
+   Also contains the coach's move classifier (analyzeMove).
+   ========================================================================= */
+window.HoptureAI = (function () {
+  "use strict";
+
+  const E = window.HoptureEngine;
+  const TIMEOUT = {};
+  // A draw scores badly for the AI, so it presses for a win instead of shuffling.
+  const DRAW_SCORE = -150;
+
+  function evaluate(s, ai) {
+    const op = E.opp(ai);
+    let score = (E.countPieces(s, ai) - E.countPieces(s, op)) * 100;        // material
+    score += (E.genMoves(s, ai).length - E.genMoves(s, op).length) * 4;     // mobility
+    for (let r = 0; r < E.ROWS; r++) {                                      // positioning
+      for (let c = 0; c < E.COLS; c++) {
+        const v = s.board[r][c];
+        if (!v) continue;
+        const centrality = Math.max(0, 6 - (Math.abs(r - 4) + Math.abs(c - 5)));
+        score += v === ai ? centrality : -centrality;
+      }
+    }
+
+    // As the stall count climbs, the AI presses: pieces are rewarded for closing in.
+    const aggression = Math.max(0, Math.min(1, (s.stall - 10) / 15));
+    if (aggression > 0) {
+      for (let r = 0; r < E.ROWS; r++) {
+        for (let c = 0; c < E.COLS; c++) {
+          if (s.board[r][c] !== ai) continue;
+          let nearest = 99;
+          for (let r2 = 0; r2 < E.ROWS; r2++) {
+            for (let c2 = 0; c2 < E.COLS; c2++) {
+              if (s.board[r2][c2] !== op) continue;
+              nearest = Math.min(nearest, Math.abs(r - r2) + Math.abs(c - c2));
+            }
+          }
+          if (nearest < 99) score += Math.round(aggression * (12 - nearest) * 3);
+        }
+      }
+    }
+    return score;
+  }
+
+  function orderMoves(moves) {
+    return moves.sort((a, b) => (b.cap ? 1 : 0) - (a.cap ? 1 : 0));
+  }
+
+  function shuffle(a) {
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [a[i], a[j]] = [a[j], a[i]];
+    }
+    return a;
+  }
+
+  function search(s, depth, alpha, beta, ai, deadline) {
+    if (Date.now() > deadline) throw TIMEOUT;
+    if (s.winner) {
+      if (s.winner === ai) return 100000 + depth;
+      if (s.winner === 'draw') return DRAW_SCORE;
+      return -100000 - depth;
+    }
+    if (depth === 0) return evaluate(s, ai);
+
+    const moves = orderMoves(E.genMoves(s, s.turn));
+    if (moves.length === 0) return evaluate(s, ai);
+
+    const maximizing = s.turn === ai;
+    let best = maximizing ? -Infinity : Infinity;
+
+    for (const m of moves) {
+      const child = E.normalize(E.applyMove(s, m));
+      const v = search(child, depth - 1, alpha, beta, ai, deadline);
+      if (maximizing) {
+        if (v > best) best = v;
+        if (v > alpha) alpha = v;
+      } else {
+        if (v < best) best = v;
+        if (v < beta) beta = v;
+      }
+      if (beta <= alpha) break;
+    }
+    return best;
+  }
+
+  function chooseAIMove(s, level, aiColor) {
+    const cfg = E.LEVELS[level] || E.LEVELS.medium;
+    const moves = shuffle(E.genMoves(s, aiColor));
+    if (moves.length === 0) return null;
+    if (moves.length === 1) return moves[0];
+    if (cfg.randomChance && Math.random() < cfg.randomChance) return moves[0];
+
+    const deadline = Date.now() + cfg.ms;
+    let best = moves[0];
+
+    for (let d = 1; d <= cfg.depth; d++) {
+      let curBest = null, curScore = -Infinity, finished = true;
+      try {
+        for (const m of orderMoves(moves.slice())) {
+          const child = E.normalize(E.applyMove(s, m));
+          const sc = search(child, d - 1, curScore, Infinity, aiColor, deadline);
+          if (sc > curScore) { curScore = sc; curBest = m; }
+        }
+      } catch (err) {
+        if (err !== TIMEOUT) throw err;
+        finished = false;
+      }
+      if (!finished) break;
+      best = curBest;
+    }
+    return best;
+  }
+
+  /* ---------------- coach classifier (heuristic, eval-based) ---------------- */
+
+  function analyzeMove(s, played, humanMoveNo) {
+    const color = s.turn;
+    const depth = 3;
+
+    const scored = E.genMoves(s, color)
+      .map(mv => ({
+        key: E.moveKey(mv),
+        score: search(E.normalize(E.applyMove(s, mv)), depth - 1, -Infinity, Infinity, color, Infinity)
+      }))
+      .sort((a, b) => b.score - a.score);
+
+    const best = scored[0];
+    const mine = scored.find(x => x.key === E.moveKey(played));
+    const playedScore = mine ? mine.score : best.score;
+    const loss = Math.max(0, best.score - playedScore);
+    const isBest = loss === 0;
+    const second = scored.length > 1 ? scored[1].score : null;
+
+    // Does the move hang one of your pieces (a sacrifice)?
+    const after = E.normalize(E.applyMove(s, played));
+    const oppCanTake = E.genMoves(after, E.opp(color))
+      .some(x => x.cap && after.board[x.cap[0]][x.cap[1]] === color);
+
+    let symbol = null;
+    if (humanMoveNo < 2 && loss <= 10) symbol = 'book';                    // opening moves
+    else if (isBest && oppCanTake && playedScore >= evaluate(s, color) - 50) symbol = '!!';
+    else if (isBest && second !== null && best.score - second >= 60) symbol = '!';
+    else if (loss >= 160) symbol = '??';
+    else if (loss >= 90) symbol = '?';
+    else if (loss >= 50) symbol = '?!';
+
+    const acc = Math.round(Math.max(0, Math.min(100, 100 - loss / 3)));
+    return { symbol, loss, acc };
+  }
+
+  return { evaluate, chooseAIMove, analyzeMove };
+})();

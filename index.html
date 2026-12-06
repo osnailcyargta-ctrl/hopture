@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Hopture - Play</title>
+<meta name="description" content="Hopture is an original board game inspired by checkers & chess. Slide, hop and capture your way across the bridge. Play free in your browser." />
+<meta name="theme-color" content="#262421" />
+<link rel="icon" type="image/svg+xml" href="assets/favicon.svg" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@600;700;800&family=Noto+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+
+<header class="topnav">
+  <div class="nav-left">
+    <a class="brand" href="./">
+      <img src="assets/logo.svg" alt="Hopture logo" />
+      <span class="brand-name">hopture</span>
+    </a>
+    <nav class="nav-links">
+      <a href="./" class="active">Play</a>
+      <a href="#rulesPanel" id="navRules">Rules</a>
+      <a href="https://github.com/osnailcyargta-ctrl/hopture" target="_blank" rel="noopener">GitHub</a>
+    </nav>
+  </div>
+  <div class="nav-right">
+    <button id="navSoundBtn" class="icon-btn" title="Mute sounds">
+      <svg class="ic-on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+      <svg class="ic-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>
+    </button>
+  </div>
+</header>
+
+<main class="layout">
+  <!-- board column -->
+  <section class="board-col">
+
+    <div class="player-card" id="cardTop">
+      <div class="avatar"><img src="assets/logo.svg" alt="" /></div>
+      <div class="pinfo">
+        <div class="pname-row"><span class="pname" id="topName">Hopture Bot</span><span class="rating" id="topRating">1200</span></div>
+        <div class="captured-row">
+          <span class="captured" id="topChips">-</span>
+          <span class="mat" id="topMat"></span>
+          <span class="thinking" id="thinking">thinking<span class="tdot"></span><span class="tdot"></span><span class="tdot"></span></span>
+        </div>
+      </div>
+    </div>
+
+    <div class="board-zone">
+      <div class="evalwrap" title="Evaluation - white advantage fills from the bottom">
+        <div id="evalFill" class="evalfill" style="height:50%"></div>
+      </div>
+
+      <div class="board-frame" id="boardFrame">
+        <div id="board" class="board" aria-label="Hopture board">
+          <div id="cells" class="cells"></div>
+          <div id="pieces" class="pieces"></div>
+          <div id="fx" class="fx"></div>
+        </div>
+
+        <div id="overlay" class="overlay">
+          <div class="ov-card" id="ovCard">
+            <h2 id="endTitle"></h2>
+            <div id="endText"></div>
+            <div class="ov-btns">
+              <button id="againBtn" class="btn primary">Play again</button>
+              <button id="endUndoBtn" class="btn">Undo last move</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="player-card" id="cardBottom">
+      <div class="avatar">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12a5 5 0 1 0-5-5 5 5 0 0 0 5 5Zm0 2c-4.42 0-8 2.24-8 5v3h16v-3c0-2.76-3.58-5-8-5Z"/></svg>
+      </div>
+      <div class="pinfo">
+        <div class="pname-row"><span class="pname" id="bottomName">You</span><span class="rating" id="bottomRating"></span></div>
+        <div class="captured-row">
+          <span class="captured" id="bottomChips">-</span>
+          <span class="mat" id="bottomMat"></span>
+        </div>
+      </div>
+    </div>
+
+    <div id="status" class="status">White moves first.</div>
+  </section>
+
+  <!-- sidebar -->
+  <aside class="side">
+
+    <div class="card" id="coachCard" style="display:none">
+      <div class="coach">
+        <div class="avatar"><img src="assets/logo.svg" alt="" /></div>
+        <div class="bubble" id="coachText"></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Game mode</div>
+      <div class="seg">
+        <button data-mode="hotseat">Hotseat</button>
+        <button data-mode="bot">vs Bot</button>
+        <button data-mode="coach">Coach</button>
+      </div>
+      <div class="card-title gap">Play as</div>
+      <div class="seg">
+        <button data-side="w">White</button>
+        <button data-side="b">Black</button>
+      </div>
+      <div class="rowline" style="margin-top:12px">
+        <span>AI difficulty</span>
+        <select id="difficulty">
+          <option value="easy">Easy (800)</option>
+          <option value="medium" selected>Medium (1200)</option>
+          <option value="hard">Hard (1800)</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Moves</div>
+      <div id="moveList" class="move-list"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Game info</div>
+      <div class="rowline"><span>White remaining</span><b id="wLeft">0</b></div>
+      <div class="rowline"><span>Black remaining</span><b id="bLeft">0</b></div>
+      <div class="rowline"><span>Capture opportunities</span><b id="capCount">0</b></div>
+      <div class="rowline"><span>Turns without capture</span><b id="stall">-</b></div>
+      <div class="rowline"><span>White advantage</span><b id="evalText">+0.0</b></div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Controls</div>
+      <div class="btnrow">
+        <button id="undoBtn" class="btn">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>
+          Undo
+        </button>
+        <button id="restartBtn" class="btn">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
+          Restart
+        </button>
+        <button id="skipBtn" class="btn accent" style="display:none">Skip bonus</button>
+        <button id="soundBtn" class="btn">Sound: on</button>
+        <button id="copyBtn" class="btn">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+          Copy state
+        </button>
+      </div>
+    </div>
+
+    <div id="coachLogCard" class="card" style="display:none">
+      <div class="card-title">Coach log (you)</div>
+      <div id="coachLog" class="coachlog"></div>
+    </div>
+
+    <details class="card rules" id="rulesPanel">
+      <summary>Rules</summary>
+      <ul>
+        <li><b>Move &amp; hop:</b> step one tile diagonally, or hop diagonally over an adjacent piece onto the empty tile beyond. Hopping your own piece is movement only.</li>
+        <li><b>Hop capture:</b> hop over an adjacent enemy piece in any of the 8 directions to capture it.</li>
+        <li><b>Bridge:</b> the striped middle tiles link sideways so pieces can cross between the two halves.</li>
+        <li><b>Stalemate:</b> 30 turns without a capture (counted after the first capture) is a draw.</li>
+        <li><b>Special corners:</b> the hatched tiles (e1 for White, g9 for Black) can only be entered by their owner and grant one bonus step when you land there.</li>
+        <li><b>Win:</b> eliminate every enemy piece.</li>
+      </ul>
+    </details>
+
+  </aside>
+</main>
+
+<script src="js/engine.js"></script>
+<script src="js/ai.js"></script>
+<script src="js/coach.js"></script>
+<script src="js/sound.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>

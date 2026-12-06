@@ -1,0 +1,87 @@
+/* =========================================================================
+   Hopture Sound — all effects are derived from the single provided MP3
+   (chess.com piece move sound) using Web Audio playback-rate variations.
+   Falls back to HTMLAudio elements when Web Audio is unavailable.
+   ========================================================================= */
+window.HoptureSound = (function () {
+  "use strict";
+
+  const SRC = 'assets/sounds/move.mp3';
+
+  let enabled = true;
+  let ctx = null;
+  let buffer = null;
+  let webaudio = false;
+  let loadStarted = false;
+
+  // Each preset is a list of clips: r = playbackRate, v = volume, d = delay (s)
+  const PRESETS = {
+    select:  [{ r: 1.75, v: 0.30 }],
+    move:    [{ r: 1.00, v: 0.90 }],
+    hop:     [{ r: 1.22, v: 0.90 }],
+    capture: [{ r: 0.70, v: 1.00 }, { r: 1.05, v: 0.45, d: 0.07 }],
+    bonus:   [{ r: 1.30, v: 0.85 }, { r: 1.55, v: 0.60, d: 0.10 }],
+    start:   [{ r: 1.20, v: 0.55 }],
+    win:     [{ r: 1.00, v: 1.00 }, { r: 1.25, v: 1.00, d: 0.16 }, { r: 1.50, v: 1.00, d: 0.32 }],
+    lose:    [{ r: 0.85, v: 1.00 }, { r: 0.70, v: 1.00, d: 0.18 }, { r: 0.55, v: 0.90, d: 0.36 }],
+    draw:    [{ r: 1.00, v: 0.75 }, { r: 0.90, v: 0.60, d: 0.22 }]
+  };
+
+  function load() {
+    if (loadStarted) return;
+    loadStarted = true;
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC || typeof fetch !== 'function') return;
+    fetch(SRC)
+      .then(r => { if (!r.ok) throw new Error('http ' + r.status); return r.arrayBuffer(); })
+      .then(ab => {
+        ctx = ctx || new AC();
+        return ctx.decodeAudioData(ab);
+      })
+      .then(b => { buffer = b; webaudio = true; })
+      .catch(() => { webaudio = false; });
+  }
+
+  function ensureCtx() {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!ctx && AC) ctx = new AC();
+    if (ctx && ctx.state === 'suspended') ctx.resume();
+  }
+
+  function playClip(clip) {
+    const t = ctx.currentTime + (clip.d || 0);
+    const src = ctx.createBufferSource();
+    src.buffer = buffer;
+    src.playbackRate.value = clip.r;
+    const g = ctx.createGain();
+    g.gain.value = clip.v;
+    src.connect(g);
+    g.connect(ctx.destination);
+    src.start(t);
+  }
+
+  function playFallback(clip) {
+    const a = new Audio(SRC);
+    a.volume = Math.max(0, Math.min(1, clip.v));
+    a.playbackRate = clip.r;
+    if (clip.d) setTimeout(() => a.play().catch(() => {}), clip.d * 1000);
+    else a.play().catch(() => {});
+  }
+
+  function sfx(name) {
+    if (!enabled) return;
+    load();
+    const preset = PRESETS[name];
+    if (!preset) return;
+    if (webaudio && buffer) {
+      try { ensureCtx(); preset.forEach(playClip); return; } catch (e) { webaudio = false; }
+    }
+    preset.forEach(playFallback);
+  }
+
+  function toggle() { enabled = !enabled; return enabled; }
+  function setEnabled(v) { enabled = !!v; }
+  function isEnabled() { return enabled; }
+
+  return { sfx, toggle, setEnabled, isEnabled, load };
+})();
