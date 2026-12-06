@@ -35,7 +35,7 @@ window.HoptureEngine = (function () {
     allowHopOverEnemy: true,
     links: [[[4, 4], [4, 5]], [[4, 5], [4, 6]]],   // bridge links (sideways steps)
     bridgeTiles: [[4, 5]],        // rendering only
-    stallLimit: 30,               // turns without capture -> draw (after first capture)
+    stallLimit: 50,               // quiet turns allowed before the game is a draw
     // Special corner tiles. Landing on your own one gives an optional bonus step.
     special: {
       w: { tile: [0, 4], bonus: [[0, -1], [1, 0]] },   // left or down
@@ -44,9 +44,9 @@ window.HoptureEngine = (function () {
   };
 
   const LEVELS = {
-    easy:   { depth: 2, ms: 400,  randomChance: 0.35, rating: 800 },
+    easy:   { depth: 2, ms: 400,  randomChance: 0.35, rating: 1110 },
     medium: { depth: 3, ms: 900,  randomChance: 0,    rating: 1200 },
-    hard:   { depth: 5, ms: 1200, randomChance: 0,    rating: 1800 }
+    hard:   { depth: 5, ms: 1200, randomChance: 0,    rating: 1440 }
   };
 
   const PLAY = LAYOUT.map(row => [...row].map(ch => ch === '#'));
@@ -240,9 +240,9 @@ window.HoptureEngine = (function () {
 
     n.last = { from: m.from, to: finalTo };
 
-    // Stall only counts after first blood (the first capture of the game).
-    const firstBlood = n.lost.w + n.lost.b > 0;
-    n.stall = firstBlood ? (m.cap ? 0 : s.stall + 1) : 0;
+    // Stall counts every quiet turn, from the very start: camping is punished
+    // by rule 3, so both sides must seek contact.
+    n.stall = m.cap ? 0 : s.stall + 1;
 
     if (countPieces(n, opp(color)) === 0) {
       n.winner = color;

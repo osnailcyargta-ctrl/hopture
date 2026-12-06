@@ -103,7 +103,7 @@ body{
 .board{position:relative;width:100%;aspect-ratio:11/9;border-radius:8px;overflow:hidden}
 .cells,.pieces,.fx{position:absolute;inset:0}
 .cells{display:grid;grid-template-columns:repeat(11,1fr);grid-template-rows:repeat(9,1fr);z-index:1}
-.pieces{z-index:3}
+.pieces{z-index:3;touch-action:none;-webkit-user-select:none;user-select:none}
 .fx{pointer-events:none;z-index:5}
 
 .cell{position:relative}
@@ -120,6 +120,15 @@ body{
 .cell.sel::after{content:"";position:absolute;inset:0;background:rgba(246,246,105,.55)}
 .cell.clickable{cursor:pointer}
 .board.locked .cell{cursor:default}
+.cell.hov::after{content:"";position:absolute;inset:0;background:rgba(246,246,105,.45);box-shadow:inset 0 0 0 3px rgba(255,255,255,.65)}
+
+/* drag & drop */
+.piece.dragging{z-index:10;cursor:grabbing}
+.piece.dragging .piece-body{
+  transform:scale(1.12);
+  box-shadow:0 14px 22px rgba(0,0,0,.45),0 0 0 3px rgba(255,255,255,.5);
+}
+body.dragging-piece,body.dragging-piece *{cursor:grabbing!important}
 
 .coord{
   position:absolute;font-size:9px;font-size:1.5cqw;font-weight:600;
@@ -281,6 +290,8 @@ select:disabled{opacity:.4}
 /* coach */
 .coach{display:flex;gap:12px;align-items:flex-start}
 .coach .avatar{flex:0 0 44px}
+.coach .pinfo{flex:1;min-width:0}
+.coach .bubble{margin-top:4px}
 .bubble{
   position:relative;background:var(--panel-2);border:1px solid var(--border-soft);
   border-radius:12px;padding:10px 14px;font-size:13.5px;line-height:1.5;

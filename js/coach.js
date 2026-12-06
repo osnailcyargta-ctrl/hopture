@@ -24,7 +24,7 @@ window.HoptureCoach = (function () {
     ahead: ["Lu unggul nih. Jangan buru-buru, rapihin dulu.", "Keunggulan lu udah kerasa, jaga piece lu."],
     behind: ["Lagi agak ketinggalan. Cari celah lewat jembatan.", "Tenang, masih bisa balik. Cari peluang kecil."],
     good: ["Solid, terus begini.", "Langkah yang aman."],
-    stall: ["Udah 20 giliran tanpa capture. Salah satu harus maju, kalau nggak ya seri.", "Stalemate udah deket. Yang camping bakal kehilangan momentum, majuin piece lu."],
+    stall: ["Udah 35 giliran tanpa capture. Salah satu harus maju, kalau nggak ya seri.", "Stalemate udah deket. Yang camping bakal kehilangan momentum, majuin piece lu."],
     win: ["GG! Lu menang, mantap banget.", "Menang! Review-nya ada di bawah."],
     lose: ["Kalah kali ini. Cek review di bawah buat belajar.", "GG, lawan kali ini lebih kuat. Coba lagi?"],
     draw: ["Seri. Lumayan lah.", "Seri, gak ada yang bisa maksa."],
@@ -44,7 +44,7 @@ window.HoptureCoach = (function () {
     if (symbol) return pick(COACH[symbol]);
     if (usedBonus) return pick(COACH.bonus);
     if (aiCaptured) return pick(COACH.aiCapture);
-    if (state.stall >= 20) return pick(COACH.stall);
+    if (state.stall >= 35) return pick(COACH.stall);
     const aiCanTake = E.genMoves(state, ai).some(x => x.cap && state.board[x.cap[0]][x.cap[1]] === side);
     if (aiCanTake) return pick(COACH.threat);
     if (E.genMoves(state, side).some(x => x.cap)) return pick(COACH.opportunity);

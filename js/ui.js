@@ -49,6 +49,15 @@ window.HoptureUI = (function () {
     el.style.transform = `translate(${c * 100}%, ${r * 100}%)`;
   }
 
+  // pixel position the board -> tile coordinates (for drag & drop)
+  function tileFromPoint(x, y) {
+    const rect = els.board.getBoundingClientRect();
+    const c = Math.floor((x - rect.left) / rect.width * COLS);
+    const r = Math.floor((y - rect.top) / rect.height * ROWS);
+    if (r < 0 || r >= ROWS || c < 0 || c >= COLS) return null;
+    return [r, c];
+  }
+
   /* ---------------- board ---------------- */
 
   function renderBoard(state, ctx) {
@@ -276,9 +285,7 @@ window.HoptureUI = (function () {
     els.wLeft.textContent = E.countPieces(state, 'w');
     els.bLeft.textContent = E.countPieces(state, 'b');
     els.capCount.textContent = ctx.legal.filter(m => m.cap).length;
-    els.stall.textContent = (state.lost.w + state.lost.b > 0)
-      ? `${state.stall}/${RULES.stallLimit}`
-      : 'after first capture';
+    els.stall.textContent = `${state.stall}/${RULES.stallLimit}`;
 
     // mode / side buttons
     els.modeBtns.forEach(b => b.classList.toggle('active', b.dataset.mode === cfg.mode));
@@ -438,5 +445,5 @@ window.HoptureUI = (function () {
     els.status.textContent = ctx.status || '';
   }
 
-  return { init, render, SYM, SYM_ORDER };
+  return { init, render, tileFromPoint, placeTile: setPos, SYM, SYM_ORDER };
 })();

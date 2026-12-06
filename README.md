@@ -13,7 +13,7 @@
 **Hop Capture** - Jump over an **adjacent enemy piece** in any of the 8 directions and land on the empty tile right behind it: the enemy piece is **captured** and removed from the board. Capturing is optional, but every capture resets the stalemate counter.
 
 **Rule 3:**
-**Stalemate Condition** - Once the first capture of the game happens, a counter starts running. If **30 turns** pass without any capture, the game ends in a **draw** - nobody can hide forever.
+**Stalemate Condition** - A counter runs from the very first turn and resets every time a capture happens. If **50 turns** pass without any capture, the game ends in a **draw** - nobody can hide forever.
 
 **Rule 4:**
 **Special Corner** - Each side owns one **hatched corner tile** (White: tile **e1**, top-right corner; Black: tile **g9**, bottom-left corner). Only the owner may land on their tile. The turn you land on it, you get one optional **bonus step** - White moves straight left or down, Black straight right or up - an extra move to escape or strike.

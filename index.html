@@ -96,8 +96,11 @@
 
     <div class="card" id="coachCard" style="display:none">
       <div class="coach">
-        <div class="avatar"><img src="assets/logo.svg" alt="" /></div>
-        <div class="bubble" id="coachText"></div>
+        <div class="avatar"><img src="assets/coach.png" alt="Coach Arka" /></div>
+        <div class="pinfo">
+          <div class="pname-row"><span class="pname">Coach Arka</span><span class="rating">COACH</span></div>
+          <div class="bubble" id="coachText"></div>
+        </div>
       </div>
     </div>
 
@@ -116,9 +119,9 @@
       <div class="rowline" style="margin-top:12px">
         <span>AI difficulty</span>
         <select id="difficulty">
-          <option value="easy">Easy (800)</option>
+          <option value="easy">Easy (1110)</option>
           <option value="medium" selected>Medium (1200)</option>
-          <option value="hard">Hard (1800)</option>
+          <option value="hard">Hard (1440)</option>
         </select>
       </div>
     </div>
@@ -168,7 +171,7 @@
         <li><b>Move &amp; hop:</b> step one tile diagonally, or hop diagonally over an adjacent piece onto the empty tile beyond. Hopping your own piece is movement only.</li>
         <li><b>Hop capture:</b> hop over an adjacent enemy piece in any of the 8 directions to capture it.</li>
         <li><b>Bridge:</b> the striped middle tiles link sideways so pieces can cross between the two halves.</li>
-        <li><b>Stalemate:</b> 30 turns without a capture (counted after the first capture) is a draw.</li>
+        <li><b>Stalemate:</b> 50 turns without a capture is a draw. The counter runs from the start and resets on every capture - camping loses.</li>
         <li><b>Special corners:</b> the hatched tiles (e1 for White, g9 for Black) can only be entered by their owner and grant one bonus step when you land there.</li>
         <li><b>Win:</b> eliminate every enemy piece.</li>
       </ul>

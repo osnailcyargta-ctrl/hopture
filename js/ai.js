@@ -10,10 +10,18 @@ window.HoptureAI = (function () {
   // A draw scores badly for the AI, so it presses for a win instead of shuffling.
   const DRAW_SCORE = -150;
 
-  function evaluate(s, ai) {
+  function evaluate(s, ai, myMovesArg) {
     const op = E.opp(ai);
     let score = (E.countPieces(s, ai) - E.countPieces(s, op)) * 100;        // material
-    score += (E.genMoves(s, ai).length - E.genMoves(s, op).length) * 4;     // mobility
+    const myMoves = myMovesArg || E.genMoves(s, ai);
+    const opMoves = E.genMoves(s, op);
+    score += (myMoves.length - opMoves.length) * 4;                         // mobility
+    score += (myMoves.filter(m => m.cap).length) * 6;                       // capture threats
+    score -= (opMoves.filter(m => m.cap).length) * 6;
+    // Urge to trade when ahead: simplifying converts the advantage.
+    const matDiff = E.countPieces(s, ai) - E.countPieces(s, op);
+    const total = E.countPieces(s, ai) + E.countPieces(s, op);
+    if (matDiff > 0) score += matDiff * (12 - total) * 3;
     for (let r = 0; r < E.ROWS; r++) {                                      // positioning
       for (let c = 0; c < E.COLS; c++) {
         const v = s.board[r][c];
@@ -23,8 +31,9 @@ window.HoptureAI = (function () {
       }
     }
 
-    // As the stall count climbs, the AI presses: pieces are rewarded for closing in.
-    const aggression = Math.max(0, Math.min(1, (s.stall - 10) / 15));
+    // The AI always leans forward a little, and presses hard as the stall
+    // clock (rule 3) climbs: pieces are rewarded for closing in.
+    const aggression = Math.max(0.4, Math.min(1, (s.stall - 4) / 12));
     if (aggression > 0) {
       for (let r = 0; r < E.ROWS; r++) {
         for (let c = 0; c < E.COLS; c++) {
@@ -36,7 +45,7 @@ window.HoptureAI = (function () {
               nearest = Math.min(nearest, Math.abs(r - r2) + Math.abs(c - c2));
             }
           }
-          if (nearest < 99) score += Math.round(aggression * (12 - nearest) * 3);
+          if (nearest < 99) score += Math.round(aggression * (12 - nearest) * 6);
         }
       }
     }
@@ -62,10 +71,12 @@ window.HoptureAI = (function () {
       if (s.winner === 'draw') return DRAW_SCORE;
       return -100000 - depth;
     }
-    if (depth === 0) return evaluate(s, ai);
 
     const moves = orderMoves(E.genMoves(s, s.turn));
-    if (moves.length === 0) return evaluate(s, ai);
+    // Stall pressure (rule 3): the longer the game goes without a capture, the
+    // less a quiet position is worth — the search starts paying for captures.
+    const stallPressure = Math.max(0, s.stall - 25) * 12;
+    if (depth === 0 || moves.length === 0) return evaluate(s, ai, moves) - stallPressure;
 
     const maximizing = s.turn === ai;
     let best = maximizing ? -Infinity : Infinity;
@@ -92,13 +103,20 @@ window.HoptureAI = (function () {
     if (moves.length === 1) return moves[0];
     if (cfg.randomChance && Math.random() < cfg.randomChance) return moves[0];
 
+    // The stall clock (rule 3) is far deeper than the search can see. When it is
+    // running low, hunt captures — a lost position is worse than a bold one.
+    const mustHunt = s.stall >= E.RULES.stallLimit - 20;
+    const pool = mustHunt
+      ? (moves.filter(m => m.cap).length ? moves.filter(m => m.cap) : moves)
+      : moves;
+
     const deadline = Date.now() + cfg.ms;
-    let best = moves[0];
+    let best = pool[0];
 
     for (let d = 1; d <= cfg.depth; d++) {
       let curBest = null, curScore = -Infinity, finished = true;
       try {
-        for (const m of orderMoves(moves.slice())) {
+        for (const m of orderMoves(pool.slice())) {
           const child = E.normalize(E.applyMove(s, m));
           const sc = search(child, d - 1, curScore, Infinity, aiColor, deadline);
           if (sc > curScore) { curScore = sc; curBest = m; }

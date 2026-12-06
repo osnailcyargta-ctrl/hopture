@@ -316,7 +316,11 @@
 
   /* ---------------- events ---------------- */
 
+  let suppressClick = false;   // swallow the synthetic click after a drag
+  let drag = null;             // active drag session
+
   boardEl.addEventListener('click', e => {
+    if (suppressClick) return;
     // The pieces layer sits above the cells, so a click can land on a piece
     // element instead of a cell — translate the piece key back to its tile.
     const piece = e.target.closest('.piece[data-k]');
@@ -328,6 +332,109 @@
     const cell = e.target.closest('.cell[data-r]');
     if (cell) onCellClick(+cell.dataset.r, +cell.dataset.c);
   });
+
+  /* ----- drag & drop, chess.com style ----- */
+
+  function clearCellHov() {
+    const h = boardEl.querySelector('.cell.hov');
+    if (h) h.classList.remove('hov');
+  }
+
+  function showDragHints(from, legal) {
+    const cell = boardEl.querySelector(`.cell[data-r="${from[0]}"][data-c="${from[1]}"]`);
+    if (cell) cell.classList.add('sel');
+    for (const m of legal) {
+      const d = document.createElement('div');
+      d.className = (m.cap ? 'ring' : 'dot') + (m.type === 'bonus' ? ' bonus' : '');
+      d.style.width = `calc(100%/${E.COLS})`;
+      d.style.height = `calc(100%/${E.ROWS})`;
+      d.classList.add('draghint');
+      UI.placeTile(d, m.to[0], m.to[1]);
+      els.fx.appendChild(d);
+    }
+  }
+
+  function clearDragHints(from) {
+    els.fx.querySelectorAll('.draghint').forEach(d => d.remove());
+    const cell = boardEl.querySelector(`.cell[data-r="${from[0]}"][data-c="${from[1]}"]`);
+    if (cell && !(selected && E.same(selected, from))) cell.classList.remove('sel');
+  }
+
+  function snapBack(el, from) {
+    el.style.transition = 'transform .2s cubic-bezier(.25,.7,.3,1)';
+    UI.placeTile(el, from[0], from[1]);
+    setTimeout(() => { el.style.transition = ''; }, 220);
+  }
+
+  boardEl.addEventListener('pointerdown', e => {
+    if (drag || !canAct() || state.pending) return;
+    const piece = e.target.closest('.piece[data-k]');
+    if (!piece) return;
+    const k = +piece.dataset.k;
+    const from = [Math.floor(k / E.COLS), k % E.COLS];
+    if (state.board[from[0]][from[1]] !== state.turn) return;
+    const legal = E.genMoves(state, state.turn)
+      .filter(m => E.same(m.from, from) && m.type !== 'skip');
+    if (!legal.length) return;
+    e.preventDefault();
+    drag = { el: piece, from, legal, moved: false,
+             startX: e.clientX, startY: e.clientY };
+    piece.classList.add('dragging');
+    document.body.classList.add('dragging-piece');
+    showDragHints(from, legal);
+  });
+
+  window.addEventListener('pointermove', e => {
+    if (!drag) return;
+    if (!drag.moved && Math.hypot(e.clientX - drag.startX, e.clientY - drag.startY) < 4) return;
+    drag.moved = true;
+    const rect = els.board.getBoundingClientRect();
+    const w = rect.width / E.COLS, h = rect.height / E.ROWS;
+    drag.el.style.transform =
+      `translate(${e.clientX - rect.left - w / 2}px, ${e.clientY - rect.top - h / 2}px)`;
+    const t = UI.tileFromPoint(e.clientX, e.clientY);
+    const valid = t && drag.legal.some(m => E.same(m.to, t) || (m.cap && E.same(m.cap, t)));
+    clearCellHov();
+    if (valid) {
+      const cell = boardEl.querySelector(`.cell[data-r="${t[0]}"][data-c="${t[1]}"]`);
+      if (cell) cell.classList.add('hov');
+    }
+  });
+
+  function endDrag(e, cancelled) {
+    const d = drag;
+    drag = null;
+    if (!d) return;
+    d.el.classList.remove('dragging');
+    document.body.classList.remove('dragging-piece');
+    clearCellHov();
+    clearDragHints(d.from);
+
+    // a press without movement = plain click (select / deselect the piece)
+    if (!d.moved) {
+      suppressClick = true;
+      setTimeout(() => { suppressClick = false; }, 350);
+      onCellClick(d.from[0], d.from[1]);
+      return;
+    }
+    suppressClick = true;
+    setTimeout(() => { suppressClick = false; }, 350);
+
+    const t = cancelled ? null : UI.tileFromPoint(e.clientX, e.clientY);
+    if (t) {
+      // drop onto the enemy piece itself counts as the capture
+      const capMove = d.legal.find(m => m.cap && E.same(m.cap, t));
+      if (capMove) { humanMove(capMove); return; }
+      const m = d.legal.find(mv => E.same(mv.to, t));
+      if (m) { humanMove(m); return; }
+      // dropped on another own piece -> switch selection
+      if (state.board[t[0]][t[1]] === state.turn) { onCellClick(t[0], t[1]); return; }
+    }
+    snapBack(d.el, d.from);
+  }
+
+  window.addEventListener('pointerup', e => endDrag(e, false));
+  window.addEventListener('pointercancel', e => endDrag(e, true));
 
   els.modeBtns.forEach(b =>
     b.addEventListener('click', () => { if (cfg.mode !== b.dataset.mode) { cfg.mode = b.dataset.mode; restart(); } }));
