@@ -12,6 +12,9 @@ window.HoptureUI = (function () {
   const same = E.same, tkey = E.tkey;
 
   const BOOK_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>';
+  // cannon silhouette: barrel + muzzle + carriage + wheel (points right;
+  // black is mirrored with CSS so it always faces the enemy side)
+  const CANNON_SVG = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="4.2" y="5" width="14.8" height="4.8" rx="2.2"/><rect x="18.2" y="4" width="3.4" height="6.8" rx="1.5"/><rect x="6.7" y="10.6" width="2.8" height="3.8" rx="1.1"/><path fill-rule="evenodd" d="M9.2 12.2a4.3 4.3 0 1 0 0 8.6 4.3 4.3 0 0 0 0-8.6zm0 2.4a1.9 1.9 0 1 1 0 3.8 1.9 1.9 0 0 1 0-3.8z"/></svg>';
   const SYM = {
     '!!':   { cls: 'brill',   text: '!!',      name: 'Brilliant' },
     '!':    { cls: 'great',   text: '!',       name: 'Great move' },
@@ -84,12 +87,8 @@ window.HoptureUI = (function () {
 
         if (PLAY[r][c]) {
           cell.classList.add('play', (r + c) % 2 === 0 ? 'dark' : 'light');
-          // pirate battle zones: two ship decks joined by the bridge crossing
           const isBridge = RULES.bridgeTiles.some(([a, b]) => a === r && b === c);
           if (isBridge) cell.classList.add('bridge');
-          else {
-            cell.classList.add(c <= 4 ? 'zone-w' : 'zone-b');
-          }
           if (E.specialOwner(r, c)) cell.classList.add('special');
           if (E.onCannonSpot(r, c)) cell.classList.add('cannonspot');
           if (state.last && (same(state.last.from, [r, c]) || same(state.last.to, [r, c]))) cell.classList.add('last');
@@ -182,12 +181,10 @@ window.HoptureUI = (function () {
         const body = document.createElement('div');
         body.className = 'piece-body';
         if (cn) {
-          const tube = document.createElement('div');
-          tube.className = 'tube';
-          body.appendChild(tube);
-          const wheel = document.createElement('div');
-          wheel.className = 'wheel';
-          body.appendChild(wheel);
+          const ic = document.createElement('div');
+          ic.className = 'cn-icon';
+          ic.innerHTML = CANNON_SVG;
+          body.appendChild(ic);
         }
         if (ctx.selected && same(ctx.selected, [r, c])) body.classList.add('sel');
         if (ctx.canAct && E.pieceCol(v) === state.turn &&
@@ -409,26 +406,18 @@ window.HoptureUI = (function () {
       if (cfg.mode === 'hotseat') return side === 'w' ? 'White' : 'Black';
       return side === cfg.side ? 'You' : (cfg.mode === 'coach' ? 'Arka' : 'Hopture Bot');
     };
-    const ratingFor = side =>
-      (cfg.mode !== 'hotseat' && side !== cfg.side) ? E.LEVELS[cfg.level].rating : null;
 
     // in coach mode the top opponent is Arka: swap the logo for his CSS avatar
     els.cardTop.classList.toggle('arka-side', cfg.mode === 'coach');
 
-    setPlayer(els.topName, els.topRating, els.topChips, els.topMat, state, topSide, nameFor(topSide), ratingFor(topSide));
-    setPlayer(els.bottomName, els.bottomRating, els.bottomChips, els.bottomMat, state, bottomSide, nameFor(bottomSide), ratingFor(bottomSide));
+    setPlayer(els.topName, els.topChips, els.topMat, state, topSide, nameFor(topSide));
+    setPlayer(els.bottomName, els.bottomChips, els.bottomMat, state, bottomSide, nameFor(bottomSide));
 
     els.thinking.classList.toggle('on', ctx.aiThinking && cfg.mode !== 'hotseat');
   }
 
-  function setPlayer(nameEl, ratingEl, chipsEl, matEl, state, side, name, rating) {
+  function setPlayer(nameEl, chipsEl, matEl, state, side, name) {
     nameEl.textContent = name;
-    if (rating != null) {
-      ratingEl.textContent = rating;
-      ratingEl.style.display = '';
-    } else {
-      ratingEl.style.display = 'none';
-    }
     // chips of the enemy pieces this side captured
     const captured = state.lost[E.opp(side)];
     chipsEl.innerHTML = '';

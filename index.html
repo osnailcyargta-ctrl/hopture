@@ -4,7 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>Hopture - Play</title>
-<meta name="description" content="Hopture is an original pirate-battle board game inspired by checkers & chess. Two ships clash across the bridge - crew pieces hop, capture, and shove their cannons into position for one devastating broadside. Play free in your browser." />
+<meta name="description" content="Hopture is an original board game inspired by checkers & chess. Two crews face off across a bridge - pieces step and hop, and each side also owns two cannons that get pushed around and can fire once per game. Play free in your browser." />
 <meta name="theme-color" content="#262421" />
 <link rel="icon" type="image/svg+xml" href="assets/favicon.svg" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -55,7 +55,7 @@
           </div>
         </div>
         <div class="pinfo">
-          <div class="pname-row"><span class="pname" id="topName">Hopture Bot</span><span class="rating" id="topRating">1200</span></div>
+          <div class="pname-row"><span class="pname" id="topName">Hopture Bot</span></div>
           <div class="captured-row">
             <span class="captured" id="topChips">-</span>
             <span class="mat" id="topMat"></span>
@@ -117,7 +117,7 @@
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12a5 5 0 1 0-5-5 5 5 0 0 0 5 5Zm0 2c-4.42 0-8 2.24-8 5v3h16v-3c0-2.76-3.58-5-8-5Z"/></svg>
       </div>
       <div class="pinfo">
-        <div class="pname-row"><span class="pname" id="bottomName">You</span><span class="rating" id="bottomRating"></span></div>
+        <div class="pname-row"><span class="pname" id="bottomName">You</span></div>
         <div class="captured-row">
           <span class="captured" id="bottomChips">-</span>
           <span class="mat" id="bottomMat"></span>
@@ -146,9 +146,9 @@
       <div class="rowline" style="margin-top:12px">
         <span>AI difficulty</span>
         <select id="difficulty">
-          <option value="easy">Easy (1110)</option>
-          <option value="medium" selected>Medium (1200)</option>
-          <option value="hard">Hard (1440)</option>
+          <option value="easy">Easy</option>
+          <option value="medium" selected>Medium</option>
+          <option value="hard">Hard</option>
         </select>
       </div>
     </div>
@@ -194,13 +194,13 @@
     <details class="card rules" id="rulesPanel">
       <summary>Rules</summary>
       <ul>
-        <li><b>Move &amp; hop:</b> step one tile diagonally, or hop diagonally over an adjacent piece onto the empty tile beyond. Hopping your own piece is movement only.</li>
-        <li><b>Hop capture:</b> hop over an adjacent enemy piece in any of the 8 directions to capture it.</li>
-        <li><b>Bridge:</b> the striped middle tiles link sideways so pieces can cross between the two halves.</li>
-        <li><b>Stalemate:</b> 50 turns without a capture is a draw. The counter runs from the start and resets on every capture - camping loses.</li>
-        <li><b>Special corners:</b> the hatched tiles (e1 for White, g9 for Black) can only be entered by their owner and grant one mandatory bonus step when you land there - no skipping.</li>
-        <li><b>Ship cannons:</b> each side fields two dead cannons on its front column (c1 &amp; c5 for White, i5 &amp; i9 for Black) - they are counted as sunk from the start and never count toward the win. A cannon cannot move by itself, but a crew piece standing in the <b>same row or column</b> (never diagonally) with a clear line can <b>shove</b> it one tile away - forward or backward; select your crew piece and click the golden arrow. Pushed onto the <b>bridge</b> or your own <b>hatched corner</b>, the cannon comes alive and may make one single normal move - once it leaves, it is stuck again forever. Every cannon can also <b>fire exactly once</b> per game: an infinite-range shot straight down its row, and the first piece in the line is hit - even your own. Cannon bodies block shots and can never be captured.</li>
-        <li><b>Win:</b> eliminate every enemy <b>crew piece</b> - cannons are dead weight from the start and never count.</li>
+        <li><b>Movement:</b> move one of your pieces. Step one tile diagonally onto an empty tile, or hop diagonally over an adjacent piece onto the empty tile beyond. Hopping your own piece is movement only. The middle bridge tiles link sideways so pieces can cross between the two halves.</li>
+        <li><b>Cannon movement:</b> the cannon cannot move normally. It only moves by itself while it stands on a hatched tile or on the bridge - there it moves like a normal piece. Anywhere else its movement is being pushed: your crew piece standing directly beside it in the same row or column (never diagonal) shoves it one tile and steps into its tile. Pushing works up, down, left and right.</li>
+        <li><b>Hop capture:</b> jump over an adjacent enemy piece in any of the 8 directions and land on the empty tile behind it - the enemy piece is removed. Crew pieces cannot capture cannons. A cannon that is allowed to move captures the same way, and it can capture other cannons.</li>
+        <li><b>Cannon fire:</b> each cannon can fire once per game, straight ahead only - white fires to the right, black fires to the left. The first piece in its path is hit, even your own, and the shot also destroys cannons. After firing, the cannon stays where it stands and cannot fire again.</li>
+        <li><b>Stalemate:</b> 50 turns without a capture is a draw. The counter runs from the start and resets on every capture.</li>
+        <li><b>Special corners:</b> the hatched tiles can only be entered by their owner and give one mandatory bonus step when you land there - no skipping.</li>
+        <li><b>Win:</b> capture all 4 enemy crew pieces. Cannons never count toward the win.</li>
       </ul>
     </details>
 

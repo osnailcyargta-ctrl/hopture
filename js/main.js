@@ -50,12 +50,10 @@
     coachLog: $('coachLog'),
     cardTop: $('cardTop'),
     topName: $('topName'),
-    topRating: $('topRating'),
     topChips: $('topChips'),
     topMat: $('topMat'),
     thinking: $('thinking'),
     bottomName: $('bottomName'),
-    bottomRating: $('bottomRating'),
     bottomChips: $('bottomChips'),
     bottomMat: $('bottomMat'),
     undoBtn: $('undoBtn'),
@@ -136,7 +134,7 @@
       msg = 'Bonus step is mandatory - pick a glowing green tile.';
     } else if (selected && isOwn(pieceAt(selected[0], selected[1]), state.turn) &&
                E.isCannon(pieceAt(selected[0], selected[1]))) {
-      msg = 'Cannon selected - red ring = fire, dot = its one move from the bridge.';
+      msg = 'Cannon selected - red ring = its shot (fires ahead once), dots = its move. A cannon only moves by itself on the bridge or a hatched tile.';
     } else if (aiThinking) {
       msg = botName() + ' is thinking...';
     } else if (cfg.mode === 'hotseat') {

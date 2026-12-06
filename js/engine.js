@@ -2,14 +2,13 @@
    Hopture engine — board geometry, rules, move generation, game state.
    Pure logic: no DOM, no rendering. Shared by human play, AI and coach.
 
-   Pirate battle edition: each side fields 4 living crew pieces plus 2 ship
-   cannons that are dead weight from the very start (they never count toward
-   the win condition). Cannons cannot move on their own, but they can be:
-     - PUSHED by an adjacent crew piece (orthogonal line, never diagonal),
-     - given ONE normal move after being pushed onto the bridge or the
-       side's own hatched corner ("masuk ke jembatan"),
-     - fired ONCE per game: an infinite-range horizontal shot down their
-       row. The first body in the line is hit - even your own piece.
+   Cannon rules: a cannon cannot move normally. It only moves by itself
+   while standing on a hatched tile or the bridge. Anywhere else its
+   movement is being pushed: a crew piece standing right beside it (same
+   row or column, never diagonal) shoves it one tile and steps into its
+   tile. Each cannon fires once per game, straight ahead only (white
+   fires right, black fires left); the first body in the line is hit,
+   even your own, and cannon bodies can be hit too.
    ========================================================================= */
 window.HoptureEngine = (function () {
   "use strict";
@@ -60,9 +59,9 @@ window.HoptureEngine = (function () {
   };
 
   const LEVELS = {
-    easy:   { depth: 2, ms: 400,  randomChance: 0.35, rating: 1110 },
-    medium: { depth: 3, ms: 900,  randomChance: 0,    rating: 1200 },
-    hard:   { depth: 5, ms: 1200, randomChance: 0,    rating: 1440 }
+    easy:   { depth: 2, ms: 400,  randomChance: 0.35 },
+    medium: { depth: 3, ms: 900,  randomChance: 0 },
+    hard:   { depth: 5, ms: 1200, randomChance: 0 }
   };
 
   const PLAY = LAYOUT.map(row => [...row].map(ch => ch === '#'));
@@ -148,9 +147,10 @@ window.HoptureEngine = (function () {
   /* ---------------- move generation ----------------
      Move: { from, to, cap, type }  types:
        step | hop | capture | bonus   - crew pieces (as before)
-       push                           - crew shoves its own cannon one tile
+       push                           - crew shoves its own cannon one tile;
+                                        pusher and cannon both advance
                                         (m.cannon = { from, to })
-       shot                           - cannon fires along its row once
+       shot                           - cannon fires straight ahead once
        cmove                          - cannon's one-time normal move
      */
 
@@ -177,31 +177,28 @@ window.HoptureEngine = (function () {
         const j = s.board[jr][jc];
         if (!j) continue;
 
-        if (!isCannon(j) && pieceCol(j) === opp(color) && dirIn(RULES.captureDirs, dr, dc)) {
+        if (pieceCol(j) === opp(color) && dirIn(RULES.captureDirs, dr, dc)) {
           const lr = r + 2 * dr, lc = c + 2 * dc;
           if (canLandOn(s, color, lr, lc)) {
-            out.push({ from, to: [lr, lc], cap: [jr, jc], type: 'cmove' });
+            out.push({ from, to: [lr, lc], cap: [jr, jc], type: 'cmove' });   // crew or cannon
           }
           continue;
         }
         if (dr === 0 || dc === 0) continue;          // hops are diagonal only
         const lr = r + 2 * dr, lc = c + 2 * dc;
-        if (!canLandOn(s, color, lr, lc)) continue;  // hop over any body (crew or cannon)
+        if (!canLandOn(s, color, lr, lc)) continue;  // hop over own body (crew or cannon)
         out.push({ from, to: [lr, lc], cap: null, type: 'cmove' });
       }
     }
 
-    // The broadside: one shot per game, straight down the row, infinite range.
-    // The first body in the line is hit whatever colour it is; another cannon
-    // body simply blocks the shot.
+    // The shot: once per game, straight ahead - white fires right, black
+    // fires left. The first body in the line is hit whatever it is, even
+    // your own piece, and cannon bodies are hit too.
     if (!cn.shot) {
-      for (const dir of [-1, 1]) {
-        for (let cc = c + dir; cc >= 0 && cc < COLS; cc += dir) {
-          const j = s.board[r][cc];
-          if (!j) continue;
-          if (!isCannon(j)) out.push({ from, to: from, cap: [r, cc], type: 'shot', dir });
-          break;
-        }
+      const dir = color === 'w' ? 1 : -1;
+      for (let cc = c + dir; cc >= 0 && cc < COLS; cc += dir) {
+        const j = s.board[r][cc];
+        if (j) { out.push({ from, to: from, cap: [r, cc], type: 'shot', dir }); break; }
       }
     }
   }
@@ -276,13 +273,12 @@ window.HoptureEngine = (function () {
           base.push({ from, to: [lr, lc], cap: null, type: 'hop' });
         }
 
-        // Rule 5: shove your own cannon. The pusher must stand in the same
-        // row or column as its own cannon (never diagonally) with a clear
-        // line between them; the cannon slides one tile away from the pusher
-        // - forward or backward along that straight line. The pusher stays.
+        // Rule 5: shove your own cannon. The pusher must stand directly
+        // beside it - same row or column, never diagonally. Both advance:
+        // the cannon slides one tile away from the pusher and the pusher
+        // steps into the tile the cannon just left.
         for (const [dr, dc] of ORTHO) {
-          let sr = r + dr, sc = c + dc;
-          while (inPlay(sr, sc) && s.board[sr][sc] === null) { sr += dr; sc += dc; }
+          const sr = r + dr, sc = c + dc;
           if (!inPlay(sr, sc)) continue;
           const j = s.board[sr][sc];
           if (!isCannon(j) || j.col !== color) continue;
@@ -329,11 +325,13 @@ window.HoptureEngine = (function () {
     }
 
     // Crew piece shoves its own cannon one tile along their shared row or
-    // column. The pusher stays where it stands - only the cannon slides.
+    // column. Both advance: the cannon slides one tile away and the pusher
+    // steps into the tile the cannon just left.
     if (m.type === 'push') {
       const n = cloneState(s);
       n.note = '';
       n.passes = 0;
+      const [pr, pc] = m.from;
       const [cfr, cfc] = m.cannon.from;
       const [ctr, ctc] = m.cannon.to;
       const cn = s.board[cfr][cfc];
@@ -341,9 +339,16 @@ window.HoptureEngine = (function () {
       if (!nc.moved && CANNON_ACTIVE.has(ctr * COLS + ctc)) nc.armed = 1;
       n.board[cfr][cfc] = null;
       n.board[ctr][ctc] = nc;
-      n.last = { from: m.cannon.from, to: m.cannon.to };
+      n.board[pr][pc] = null;
+      n.board[cfr][cfc] = color;
+      n.last = { from: m.from, to: m.cannon.to };
       finishTurn(n, color, true);
-      n.turn = opp(color);
+      if (!n.winner && specialOwner(cfr, cfc) === color) {
+        n.pending = [cfr, cfc];          // pusher landed on its own corner
+        n.turn = color;
+      } else {
+        n.turn = opp(color);
+      }
       return n;
     }
 
@@ -355,7 +360,7 @@ window.HoptureEngine = (function () {
       n.passes = 0;
       const cn = s.board[m.from[0]][m.from[1]];
       const [cr, cc] = m.cap;
-      n.lost[s.board[cr][cc]]++;
+      n.lost[pieceCol(s.board[cr][cc])]++;
       n.board[cr][cc] = null;
       n.board[m.from[0]][m.from[1]] = { ...cn, shot: 1 };
       n.last = { from: m.from, to: [cr, cc] };
@@ -373,7 +378,7 @@ window.HoptureEngine = (function () {
       n.board[m.from[0]][m.from[1]] = null;
       if (m.cap) {
         const [cr, cc] = m.cap;
-        n.lost[s.board[cr][cc]]++;
+        n.lost[pieceCol(s.board[cr][cc])]++;
         n.board[cr][cc] = null;
       }
       n.board[m.to[0]][m.to[1]] = { ...cn, armed: 0, moved: 1 };
@@ -403,7 +408,7 @@ window.HoptureEngine = (function () {
     n.board[m.from[0]][m.from[1]] = null;
     if (m.cap) {
       const [cr, cc] = m.cap;
-      n.lost[n.board[cr][cc]]++;
+      n.lost[pieceCol(n.board[cr][cc])]++;
       n.board[cr][cc] = null;
     }
     n.board[m.to[0]][m.to[1]] = color;
