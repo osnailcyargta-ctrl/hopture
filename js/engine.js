@@ -120,7 +120,8 @@ window.HoptureEngine = (function () {
      Move: { from, to, cap, type, bonus? }   bonus = { from, to } (optional) */
 
   function genMoves(s, color) {
-    // Turn is continuing after a landing on a special tile: only the bonus step or skip is legal.
+    // Turn is continuing after a landing on a special tile: the bonus step is
+    // mandatory — there is no skip. If no bonus tile is open the side passes.
     if (s.pending) {
       const [pr, pc] = s.pending;
       const out = [];
@@ -129,7 +130,6 @@ window.HoptureEngine = (function () {
           out.push({ from: [pr, pc], to: [pr + dr, pc + dc], cap: null, type: 'bonus' });
         }
       }
-      out.push({ from: [pr, pc], to: [pr, pc], cap: null, type: 'skip' });
       return out;
     }
 
@@ -192,16 +192,14 @@ window.HoptureEngine = (function () {
   function applyMove(s, m) {
     const color = s.turn;
 
-    // Bonus step or skip ends the turn.
-    if (m.type === 'skip' || m.type === 'bonus') {
+    // A bonus step ends the turn (it is mandatory, there is no skip).
+    if (m.type === 'bonus') {
       const n = cloneState(s);
       n.note = '';
       n.passes = 0;
-      if (m.type === 'bonus') {
-        n.board[m.from[0]][m.from[1]] = null;
-        n.board[m.to[0]][m.to[1]] = color;
-        n.last = { from: m.from, to: m.to };
-      }
+      n.board[m.from[0]][m.from[1]] = null;
+      n.board[m.to[0]][m.to[1]] = color;
+      n.last = { from: m.from, to: m.to };
       n.pending = null;
       n.turn = opp(color);
       return n;
@@ -255,9 +253,11 @@ window.HoptureEngine = (function () {
   }
 
   // A side with no legal move passes. Two passes in a row = draw.
+  // A pending bonus with no open bonus tile counts as a forced pass too.
   function normalize(s) {
     while (!s.winner && genMoves(s, s.turn).length === 0) {
       s.passes++;
+      s.pending = null;
       if (s.passes >= 2) {
         s.winner = 'draw';
         s.note = 'Neither side has a legal move. Draw.';

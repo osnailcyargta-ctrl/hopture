@@ -14,6 +14,9 @@ window.HoptureSound = (function () {
   let webaudio = false;
   let loadStarted = false;
 
+  // Master loudness: the user asked for roughly 2x the old volume.
+  const MASTER = 2.0;
+
   // Each preset is a list of clips: r = playbackRate, v = volume, d = delay (s)
   const PRESETS = {
     select:  [{ r: 1.75, v: 0.30 }],
@@ -54,7 +57,7 @@ window.HoptureSound = (function () {
     src.buffer = buffer;
     src.playbackRate.value = clip.r;
     const g = ctx.createGain();
-    g.gain.value = clip.v;
+    g.gain.value = clip.v * MASTER;   // 2x loudness (Web Audio allows gain > 1)
     src.connect(g);
     g.connect(ctx.destination);
     src.start(t);
@@ -62,7 +65,7 @@ window.HoptureSound = (function () {
 
   function playFallback(clip) {
     const a = new Audio(SRC);
-    a.volume = Math.max(0, Math.min(1, clip.v));
+    a.volume = Math.max(0, Math.min(1, clip.v * MASTER));
     a.playbackRate = clip.r;
     if (clip.d) setTimeout(() => a.play().catch(() => {}), clip.d * 1000);
     else a.play().catch(() => {});

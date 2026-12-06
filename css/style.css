@@ -57,10 +57,15 @@ body{
 @media(max-width:920px){.layout{grid-template-columns:1fr}}
 
 /* ---------------- player cards ---------------- */
+.top-row{display:flex;gap:10px;align-items:stretch;flex-wrap:wrap}
+.top-row .player-card{flex:1 1 200px}
+.top-row .coach-card{flex:1 1 240px;padding:8px 12px;display:none;align-items:center}
+.top-row .coach-card.show{display:flex}
 .player-card{display:flex;align-items:center;gap:12px;padding:8px 6px}
 .avatar{
   width:44px;height:44px;border-radius:50%;background:var(--panel-2);border:1px solid var(--border);
   display:flex;align-items:center;justify-content:center;overflow:hidden;flex:0 0 44px;
+  position:relative;
 }
 .avatar img{width:72%;height:72%}
 .avatar svg{width:60%;height:60%;fill:var(--green)}
@@ -198,7 +203,66 @@ body.dragging-piece,body.dragging-piece *{cursor:grabbing!important}
   100%{transform:scale(1.35);opacity:0}
 }
 
-/* ---------------- coach badge ---------------- */
+/* ---------------- coach chat (right of the bot card) ---------------- */
+.coach-card .coach{display:flex;gap:10px;align-items:flex-start;width:100%}
+.coach-card .avatar{flex:0 0 44px}
+.coach-card .pinfo{flex:1;min-width:0}
+.coach-card .pname{font-size:13px}
+.coach-card .rating{margin-left:6px}
+.coach-card .bubble{margin-top:2px}
+.bubble{
+  position:relative;background:var(--panel-2);border:1px solid var(--border-soft);
+  border-radius:12px;padding:9px 12px;font-size:13px;line-height:1.5;
+  min-height:40px;color:var(--ink);
+}
+.bubble::before{
+  content:"";position:absolute;left:-7px;top:14px;
+  border:7px solid transparent;border-right-color:var(--border-soft);border-left:0;
+}
+
+/* ---------------- Arka avatar — pure CSS person, no images ---------------- */
+.arka{position:absolute;inset:0;display:none}
+.avatar .arka{display:none}
+.player-card.arka-side .avatar img{display:none}
+.player-card.arka-side .avatar .arka{display:block}
+.coach-card .avatar .arka{display:block}
+.arka .a-bg{position:absolute;inset:0;background:linear-gradient(180deg,#82b4d8,#4b7fa8)}
+.arka .a-body{
+  position:absolute;left:12%;right:12%;bottom:-7%;height:47%;
+  background:linear-gradient(180deg,#95c96a,#6f9d44);
+  border-radius:46% 46% 0 0;
+}
+.arka .a-body::before{ /* collar */
+  content:"";position:absolute;left:38%;right:38%;top:0;height:44%;
+  background:#f2f0ea;border-radius:0 0 40% 40%;
+}
+.arka .a-head{position:absolute;left:25%;right:25%;top:11%;height:60%}
+.arka .a-face{
+  position:absolute;inset:0;
+  background:linear-gradient(180deg,#f2c69a,#dfab7c);
+  border-radius:46% 46% 42% 42%;
+}
+.arka .a-hair{
+  position:absolute;left:-7%;right:-7%;top:-9%;height:44%;
+  background:linear-gradient(180deg,#4a3123,#38251a);
+  border-radius:50% 50% 34% 34%;
+}
+.arka .a-brow{position:absolute;top:46%;width:20%;height:8%;background:#3a271b;border-radius:99px}
+.arka .a-brow.l{left:23%}
+.arka .a-brow.r{right:23%}
+.arka .a-eye{position:absolute;top:57%;width:13%;height:13%;background:#2b2118;border-radius:50%}
+.arka .a-eye.l{left:27%}
+.arka .a-eye.r{right:27%}
+.arka .a-eye::after{ /* light spot */
+  content:"";position:absolute;left:22%;top:18%;width:34%;height:34%;
+  background:rgba(255,255,255,.65);border-radius:50%;
+}
+.arka .a-mouth{
+  position:absolute;left:33%;right:33%;top:74%;height:16%;
+  border-bottom:2.5px solid #9c5a33;border-radius:0 0 60% 60%;
+}
+
+/* ---------------- coach badge (brilliant / book / blunder ...) ---------------- */
 .badge{
   position:absolute;z-index:6;pointer-events:none;
   display:flex;align-items:flex-start;justify-content:flex-end;padding:3% 4% 0 0;
@@ -216,6 +280,13 @@ body.dragging-piece,body.dragging-piece *{cursor:grabbing!important}
 .pill.inacc{background:#f1c40f;color:#222}
 .pill.mistake{background:#e67e22}
 .pill.blunder{background:#c0392b}
+.pill svg{width:12px;height:12px}
+/* small inline badges in the move list */
+.pill.tiny{
+  min-width:16px;height:16px;padding:0 4px;margin-left:5px;
+  font-size:9.5px;vertical-align:-3px;animation:none;box-shadow:none;
+}
+.pill.tiny svg{width:9px;height:9px}
 
 /* ---------------- confetti ---------------- */
 .confetti{position:absolute;inset:0;z-index:15;pointer-events:none}
@@ -287,23 +358,11 @@ select:disabled{opacity:.4}
 .mv{padding:5px 8px;font-weight:600;text-align:center;color:var(--ink-dim)}
 .empty{color:var(--muted);font-size:12px;padding:12px;text-align:center}
 
-/* coach */
-.coach{display:flex;gap:12px;align-items:flex-start}
-.coach .avatar{flex:0 0 44px}
-.coach .pinfo{flex:1;min-width:0}
-.coach .bubble{margin-top:4px}
-.bubble{
-  position:relative;background:var(--panel-2);border:1px solid var(--border-soft);
-  border-radius:12px;padding:10px 14px;font-size:13.5px;line-height:1.5;
-  min-height:44px;flex:1;color:var(--ink);
-}
-.bubble::before{
-  content:"";position:absolute;left:-7px;top:16px;
-  border:7px solid transparent;border-right-color:var(--border-soft);border-left:0;
-}
+/* coach log */
 .coachlog{font-size:13px;max-height:180px;overflow:auto}
 .coachlog .rowline:last-child{margin-bottom:0}
 .coachlog .pill{animation:none;min-height:18px;height:18px;font-size:11px}
+.coachlog .pill svg{width:10px;height:10px}
 
 /* rules */
 details.rules summary{
@@ -341,6 +400,7 @@ details.rules[open] summary::after{transform:rotate(-135deg)}
 .review{border-collapse:collapse;font-size:14px;margin:10px auto 14px}
 .review td{padding:4px 14px;border-bottom:1px solid var(--border-soft);text-align:left}
 .review td+td{text-align:right;font-weight:800}
+.review td svg{width:14px;height:14px;vertical-align:-2px}
 @keyframes fadeIn{from{opacity:0}to{opacity:1}}
 @keyframes popIn{from{transform:scale(.85);opacity:0}to{transform:scale(1);opacity:1}}
 

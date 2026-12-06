@@ -11,6 +11,7 @@ window.HoptureCoach = (function () {
   // Coach lines, grouped by the situation. One line is picked at random from the matching group.
   const COACH = {
     intro: ["Halo, gue coach lu. Lu main putih dan jalan duluan. Yuk!", "Gue bakal ngasih tau kalau langkah lu bagus atau jelek."],
+    introBlack: ["Halo, gue coach lu. Lu main hitih, jadi gue (Arka) jalan duluan ya.", "Siap? Gue gerak dulu sebagai putih — lu main hitih."],
     '!!': ["Gila, brilliant! Lu korbanin piece tapi posisinya tetep kuat.", "Itu brilliant beneran. Lawan gak nyangka."],
     '!': ["Langkah yang bagus banget, itu pilihan terbaik di posisi ini.", "Nice! Itu langkah terkuat yang ada."],
     book: ["Pembukaan yang aman. Lanjut gitu.", "Langkah standar yang bener."],
@@ -29,7 +30,7 @@ window.HoptureCoach = (function () {
     lose: ["Kalah kali ini. Cek review di bawah buat belajar.", "GG, lawan kali ini lebih kuat. Coba lagi?"],
     draw: ["Seri. Lumayan lah.", "Seri, gak ada yang bisa maksa."],
     undo: ["Oke, kita mundur satu langkah. Coba yang lain.", "Undo dulu, pikir lagi ya."],
-    pending: ["Lu udah di tile spesial. Mau pakai langkah bonus atau skip?", "Mendarat di tile spesial. Bonus-nya mau diambil atau nggak?"]
+    pending: ["Lu udah di tile spesial. Bonus step-nya wajib, jadi langsung pilih tile hijau yang nyala!", "Mendarat di tile spesial. Pilih salah satu tile hijau buat langkah bonus — ini gak bisa dilewatin."]
   };
 
   // Picks the coach line for the current state.
@@ -70,7 +71,7 @@ window.HoptureCoach = (function () {
     humanLine = '';
   }
 
-  function intro() { humanLine = ''; msg = pick(COACH.intro); }
+  function intro(side) { humanLine = ''; msg = pick(side === 'b' ? COACH.introBlack : COACH.intro); }
   function undoLine() { humanLine = ''; msg = pick(COACH.undo); }
   function plainBonus() { humanLine = ''; msg = pick(COACH.bonus); }
   function plainNext(state, side) { humanLine = ''; msg = coachPick(null, false, false, state, side); }

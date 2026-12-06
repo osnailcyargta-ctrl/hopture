@@ -11,15 +11,17 @@ window.HoptureUI = (function () {
   const { ROWS, COLS, PLAY, RULES } = E;
   const same = E.same, tkey = E.tkey;
 
+  const BOOK_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>';
   const SYM = {
-    '!!':   { cls: 'brill',   text: '!!',  name: 'Brilliant' },
-    '!':    { cls: 'great',   text: '!',   name: 'Great move' },
-    'book': { cls: 'book',    text: 'B',   name: 'Book move' },
-    '?!':   { cls: 'inacc',   text: '?!',  name: 'Inaccuracy' },
-    '?':    { cls: 'mistake', text: '?',   name: 'Mistake' },
-    '??':   { cls: 'blunder', text: '??',  name: 'Blunder' }
+    '!!':   { cls: 'brill',   text: '!!',      name: 'Brilliant' },
+    '!':    { cls: 'great',   text: '!',       name: 'Great move' },
+    'book': { cls: 'book',    text: BOOK_SVG,  name: 'Book move' },
+    '?!':   { cls: 'inacc',   text: '?!',      name: 'Inaccuracy' },
+    '?':    { cls: 'mistake', text: '?',       name: 'Mistake' },
+    '??':   { cls: 'blunder', text: '??',      name: 'Blunder' }
   };
   const SYM_ORDER = ['!!', '!', 'book', '?!', '?', '??'];
+  const badgeHTML = sym => (sym && SYM[sym]) ? `<span class="pill tiny ${SYM[sym].cls}">${SYM[sym].text}</span>` : '';
 
   let els = null;
   let confettiFor = null;
@@ -160,7 +162,7 @@ window.HoptureUI = (function () {
       setPos(b, badge.tile[0], badge.tile[1]);
       const pill = document.createElement('span');
       pill.className = 'pill ' + badge.info.cls;
-      pill.textContent = badge.info.text;
+      pill.innerHTML = badge.info.text;
       b.appendChild(pill);
       layer.appendChild(b);
     }
@@ -296,15 +298,14 @@ window.HoptureUI = (function () {
     els.difficulty.disabled = cfg.mode === 'hotseat';
 
     // controls
-    els.skipBtn.style.display = (state.pending && ctx.canAct) ? '' : 'none';
     els.undoBtn.disabled = ctx.aiThinking || ctx.historyLen === 0;
     syncSound(ctx.soundOn);
 
     renderPlayers(state, ctx);
     renderMoveList(ctx.moveLog);
 
-    // coach
-    els.coachCard.style.display = cfg.mode === 'coach' ? '' : 'none';
+    // coach (chat card sits right of the bot player card)
+    els.coachCard.style.display = cfg.mode === 'coach' ? 'flex' : 'none';
     els.coachLogCard.style.display = cfg.mode === 'coach' ? '' : 'none';
     if (cfg.mode === 'coach') {
       els.coachText.textContent = ctx.coachMsg || '';
@@ -319,10 +320,13 @@ window.HoptureUI = (function () {
 
     const nameFor = side => {
       if (cfg.mode === 'hotseat') return side === 'w' ? 'White' : 'Black';
-      return side === cfg.side ? 'You' : 'Hopture Bot';
+      return side === cfg.side ? 'You' : (cfg.mode === 'coach' ? 'Arka' : 'Hopture Bot');
     };
     const ratingFor = side =>
       (cfg.mode !== 'hotseat' && side !== cfg.side) ? E.LEVELS[cfg.level].rating : null;
+
+    // in coach mode the top opponent is Arka: swap the logo for his CSS avatar
+    els.cardTop.classList.toggle('arka-side', cfg.mode === 'coach');
 
     setPlayer(els.topName, els.topRating, els.topChips, els.topMat, state, topSide, nameFor(topSide), ratingFor(topSide));
     setPlayer(els.bottomName, els.bottomRating, els.bottomChips, els.bottomMat, state, bottomSide, nameFor(bottomSide), ratingFor(bottomSide));
@@ -355,17 +359,28 @@ window.HoptureUI = (function () {
   }
 
   function renderMoveList(log) {
+    // pair entries into rows; bonus steps make a side move twice in a row,
+    // so each entry goes to the column of its own side instead of strict
+    // index pairing (which would leave phantom empty rows)
     const rows = [];
-    for (let i = 0; i < log.length; i += 2) {
-      const num = i / 2 + 1;
-      const w = log[i] && log[i].side === 'w' ? log[i] : null;
-      const b = log[i + 1] && log[i + 1].side === 'b' ? log[i + 1] : null;
-      rows.push(`<div class="mv-row"><div class="mv-num">${num}</div>` +
-        `<div class="mv">${w ? w.text : ''}</div>` +
-        `<div class="mv">${b ? b.text : ''}</div></div>`);
+    let cur = null;
+    for (const e of log) {
+      const cell = { text: e.text, symbol: e.symbol };
+      if (e.side === 'w') {
+        if (cur && !cur.w) cur.w = cell;
+        else { if (cur) rows.push(cur); cur = { w: cell, b: null }; }
+      } else {
+        if (cur && !cur.b) cur.b = cell;
+        else { if (cur) rows.push(cur); cur = { w: null, b: cell }; }
+      }
     }
+    if (cur) rows.push(cur);
+    const html = rows.map((r, i) =>
+      `<div class="mv-row"><div class="mv-num">${i + 1}</div>` +
+      `<div class="mv">${r.w ? r.w.text + badgeHTML(r.w.symbol) : ''}</div>` +
+      `<div class="mv">${r.b ? r.b.text + badgeHTML(r.b.symbol) : ''}</div></div>`);
     els.moveList.innerHTML = rows.length
-      ? `<div class="mv-head"><div>#</div><div>White</div><div>Black</div></div><div class="mv-body">${rows.join('')}</div>`
+      ? `<div class="mv-head"><div>#</div><div>White</div><div>Black</div></div><div class="mv-body">${html.join('')}</div>`
       : '<div class="empty">No moves yet - White starts.</div>';
     els.moveList.scrollTop = els.moveList.scrollHeight;
   }

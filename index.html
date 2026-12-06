@@ -38,14 +38,51 @@
   <!-- board column -->
   <section class="board-col">
 
-    <div class="player-card" id="cardTop">
-      <div class="avatar"><img src="assets/logo.svg" alt="" /></div>
-      <div class="pinfo">
-        <div class="pname-row"><span class="pname" id="topName">Hopture Bot</span><span class="rating" id="topRating">1200</span></div>
-        <div class="captured-row">
-          <span class="captured" id="topChips">-</span>
-          <span class="mat" id="topMat"></span>
-          <span class="thinking" id="thinking">thinking<span class="tdot"></span><span class="tdot"></span><span class="tdot"></span></span>
+    <div class="top-row">
+      <div class="player-card" id="cardTop">
+        <div class="avatar">
+          <img src="assets/logo.svg" alt="" />
+          <div class="arka" aria-hidden="true">
+            <div class="a-bg"></div>
+            <div class="a-body"></div>
+            <div class="a-head">
+              <div class="a-face"></div>
+              <div class="a-hair"></div>
+              <div class="a-brow l"></div><div class="a-brow r"></div>
+              <div class="a-eye l"></div><div class="a-eye r"></div>
+              <div class="a-mouth"></div>
+            </div>
+          </div>
+        </div>
+        <div class="pinfo">
+          <div class="pname-row"><span class="pname" id="topName">Hopture Bot</span><span class="rating" id="topRating">1200</span></div>
+          <div class="captured-row">
+            <span class="captured" id="topChips">-</span>
+            <span class="mat" id="topMat"></span>
+            <span class="thinking" id="thinking">thinking<span class="tdot"></span><span class="tdot"></span><span class="tdot"></span></span>
+          </div>
+        </div>
+      </div>
+
+      <div class="card coach-card" id="coachCard" style="display:none">
+        <div class="coach">
+          <div class="avatar">
+            <div class="arka" aria-hidden="true">
+              <div class="a-bg"></div>
+              <div class="a-body"></div>
+              <div class="a-head">
+                <div class="a-face"></div>
+                <div class="a-hair"></div>
+                <div class="a-brow l"></div><div class="a-brow r"></div>
+                <div class="a-eye l"></div><div class="a-eye r"></div>
+                <div class="a-mouth"></div>
+              </div>
+            </div>
+          </div>
+          <div class="pinfo">
+            <div class="pname-row"><span class="pname">Coach Arka</span><span class="rating">COACH</span></div>
+            <div class="bubble" id="coachText"></div>
+          </div>
         </div>
       </div>
     </div>
@@ -94,16 +131,6 @@
   <!-- sidebar -->
   <aside class="side">
 
-    <div class="card" id="coachCard" style="display:none">
-      <div class="coach">
-        <div class="avatar"><img src="assets/coach.png" alt="Coach Arka" /></div>
-        <div class="pinfo">
-          <div class="pname-row"><span class="pname">Coach Arka</span><span class="rating">COACH</span></div>
-          <div class="bubble" id="coachText"></div>
-        </div>
-      </div>
-    </div>
-
     <div class="card">
       <div class="card-title">Game mode</div>
       <div class="seg">
@@ -151,7 +178,6 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
           Restart
         </button>
-        <button id="skipBtn" class="btn accent" style="display:none">Skip bonus</button>
         <button id="soundBtn" class="btn">Sound: on</button>
         <button id="copyBtn" class="btn">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
@@ -172,7 +198,7 @@
         <li><b>Hop capture:</b> hop over an adjacent enemy piece in any of the 8 directions to capture it.</li>
         <li><b>Bridge:</b> the striped middle tiles link sideways so pieces can cross between the two halves.</li>
         <li><b>Stalemate:</b> 50 turns without a capture is a draw. The counter runs from the start and resets on every capture - camping loses.</li>
-        <li><b>Special corners:</b> the hatched tiles (e1 for White, g9 for Black) can only be entered by their owner and grant one bonus step when you land there.</li>
+        <li><b>Special corners:</b> the hatched tiles (e1 for White, g9 for Black) can only be entered by their owner and grant one mandatory bonus step when you land there - no skipping.</li>
         <li><b>Win:</b> eliminate every enemy piece.</li>
       </ul>
     </details>
@@ -181,6 +207,7 @@
 </main>
 
 <script src="js/engine.js"></script>
+<script src="js/book.js"></script>
 <script src="js/ai.js"></script>
 <script src="js/coach.js"></script>
 <script src="js/sound.js"></script>

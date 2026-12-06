@@ -48,6 +48,7 @@
     coachLogCard: $('coachLogCard'),
     coachText: $('coachText'),
     coachLog: $('coachLog'),
+    cardTop: $('cardTop'),
     topName: $('topName'),
     topRating: $('topRating'),
     topChips: $('topChips'),
@@ -57,7 +58,6 @@
     bottomRating: $('bottomRating'),
     bottomChips: $('bottomChips'),
     bottomMat: $('bottomMat'),
-    skipBtn: $('skipBtn'),
     undoBtn: $('undoBtn'),
     soundBtn: $('soundBtn'),
     navSoundBtn: $('navSoundBtn'),
@@ -70,6 +70,9 @@
   UI.init(els);
 
   /* ---------------- helpers ---------------- */
+
+  // In coach mode the bot opponent is Coach Arka.
+  const botName = () => (cfg.mode === 'coach' ? 'Arka' : 'Hopture Bot');
 
   function isHumanTurn() {
     return cfg.mode === 'hotseat' || state.turn === cfg.side;
@@ -84,19 +87,17 @@
   }
 
   function moveText(m) {
-    if (m.type === 'skip') return '-';
     let t = E.tileCode(m.from[0], m.from[1]) + ' -> ' + E.tileCode(m.to[0], m.to[1]);
     if (m.cap) t += ' x';
     if (m.bonus) t += ' -> ' + E.tileCode(m.bonus.to[0], m.bonus.to[1]);
     return t;
   }
 
-  function logMove(m, side) {
-    moveLog.push({ side, text: moveText(m) });
+  function logMove(m, side, symbol) {
+    moveLog.push({ side, text: moveText(m), symbol: symbol || null });
   }
 
   function playMoveSound(m) {
-    if (m.type === 'skip') return;
     if (m.cap) Sfx.sfx('capture');
     else if (m.type === 'bonus' || m.bonus) Sfx.sfx('bonus');
     else if (m.type === 'hop') Sfx.sfx('hop');
@@ -113,9 +114,9 @@
     let msg;
     if (state.winner) return state.note || '';
     if (state.pending && canAct()) {
-      msg = 'Bonus step available - pick a glowing green tile, or skip.';
+      msg = 'Bonus step is mandatory - pick a glowing green tile.';
     } else if (aiThinking) {
-      msg = 'Hopture Bot is thinking...';
+      msg = botName() + ' is thinking...';
     } else if (cfg.mode === 'hotseat') {
       msg = selected ? 'Click a highlighted tile to move.'
                      : `${state.turn === 'w' ? 'White' : 'Black'} to move. Select a piece.`;
@@ -123,7 +124,7 @@
       msg = selected ? 'Click a highlighted tile, or pick another of your pieces.'
                      : 'Your turn. Select a piece.';
     } else {
-      msg = 'Hopture Bot to move.';
+      msg = botName() + ' to move.';
     }
     if (state.note && !state.winner) msg = state.note + ' ' + msg;
     return msg;
@@ -158,7 +159,7 @@
 
     if (state.pending) {
       const legal = E.genMoves(state, state.turn);
-      const m = legal.find(mv => E.same(mv.to, [r, c]));   // bonus target, or the landed piece = skip
+      const m = legal.find(mv => E.same(mv.to, [r, c]));   // a glowing bonus target
       if (m) humanMove(m);
       return;
     }
@@ -174,7 +175,11 @@
 
     if (selected) {
       const legal = E.genMoves(state, state.turn);
-      const m = legal.find(mv => E.same(mv.from, selected) && E.same(mv.to, [r, c]));
+      const mine = legal.filter(mv => E.same(mv.from, selected));
+      // exact landing tile first; clicking the enemy piece itself counts as
+      // the capture (same as dropping the piece on it)
+      let m = mine.find(mv => E.same(mv.to, [r, c]));
+      if (!m) m = mine.find(mv => mv.cap && E.same(mv.cap, [r, c]));
       if (m) {
         humanMove(m);
         return;
@@ -187,14 +192,11 @@
   function humanMove(m) {
     const side = state.turn;
     const coachOn = cfg.mode === 'coach';
-    const humanMoveNo = moveLog.filter(x => x.side === side).length;
-    const info = (coachOn && m.type !== 'skip' && m.type !== 'bonus')
-      ? AI.analyzeMove(state, m, humanMoveNo)
-      : null;
+    const info = (coachOn && m.type !== 'bonus') ? AI.analyzeMove(state, m) : null;
 
     history.push(snapshot());
     playMoveSound(m);
-    logMove(m, side);
+    logMove(m, side, info ? info.symbol : null);
     if (m.cap) m.capColor = state.board[m.cap[0]][m.cap[1]];
     state = E.normalize(E.applyMove(state, m));
     selected = null;
@@ -203,8 +205,7 @@
       state.coach.push({ ...info, side, tile: m.to });
       Coach.afterHuman(state, side, info);
     } else if (coachOn) {
-      if (m.type === 'bonus') Coach.plainBonus();
-      else Coach.plainNext(state, side);
+      Coach.plainBonus();
     }
     afterChange(m);
   }
@@ -228,10 +229,14 @@
         const m = AI.chooseAIMove(state, cfg.level, aiColor);
         aiThinking = false;
         if (!m) return;
+        // classify the bot's own move too when the coach is watching
+        const info = (cfg.mode === 'coach' && m.type !== 'bonus')
+          ? AI.analyzeMove(state, m) : null;
         playMoveSound(m);
-        logMove(m, aiColor);
+        logMove(m, aiColor, info ? info.symbol : null);
         if (m.cap) m.capColor = state.board[m.cap[0]][m.cap[1]];
         state = E.normalize(E.applyMove(state, m));
+        if (info) state.coach.push({ ...info, side: aiColor, tile: m.to });
         if (cfg.mode === 'coach') Coach.afterAI(state, cfg.side, m);
         afterChange(m);
       }, 380);
@@ -257,8 +262,9 @@
     aiThinking = false;
     endSoundFor = -1;
     state = E.normalize(E.initialState());
-    if (cfg.mode === 'coach') Coach.intro();
-    render();
+    if (cfg.mode === 'coach') Coach.intro(cfg.side);
+    // hand the turn over to the bot when needed (e.g. when the player is black)
+    afterChange(null);
     Sfx.sfx('start');
   }
 
@@ -367,7 +373,7 @@
   }
 
   boardEl.addEventListener('pointerdown', e => {
-    if (drag || !canAct() || state.pending) return;
+    if (drag || !canAct()) return;
     const piece = e.target.closest('.piece[data-k]');
     if (!piece) return;
     const k = +piece.dataset.k;
@@ -451,12 +457,6 @@
   $('againBtn').addEventListener('click', restart);
   $('copyBtn').addEventListener('click', copyState);
   $('endUndoBtn').addEventListener('click', undo);
-
-  els.skipBtn.addEventListener('click', () => {
-    if (!canAct()) return;
-    const sk = E.genMoves(state, state.turn).find(m => m.type === 'skip');
-    if (sk) humanMove(sk);
-  });
 
   const rulesLink = document.getElementById('navRules');
   const rulesPanel = document.getElementById('rulesPanel');

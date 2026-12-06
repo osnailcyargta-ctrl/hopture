@@ -133,7 +133,20 @@ window.HoptureAI = (function () {
 
   /* ---------------- coach classifier (heuristic, eval-based) ---------------- */
 
-  function analyzeMove(s, played, humanMoveNo) {
+  // Position key shared with js/book.js (generated opening theory).
+  function posKey(s) {
+    const ps = [];
+    for (let r = 0; r < E.ROWS; r++) {
+      for (let c = 0; c < E.COLS; c++) {
+        const v = s.board[r][c];
+        if (v) ps.push(v + r + ',' + c);
+      }
+    }
+    ps.sort();
+    return ps.join(';') + '|t:' + s.turn;
+  }
+
+  function analyzeMove(s, played) {
     const color = s.turn;
     const depth = 3;
 
@@ -156,8 +169,15 @@ window.HoptureAI = (function () {
     const oppCanTake = E.genMoves(after, E.opp(color))
       .some(x => x.cap && after.board[x.cap[0]][x.cap[1]] === color);
 
+    // Real opening book: a move is "book" only when the position is a known
+    // theory position AND the played move is one of its theory lines. Play a
+    // bad first move and you simply get its real grade — never a free book.
+    const book = window.HoptureBook;
+    const entry = book && book[posKey(s)];
+    const inBook = !!(entry && entry.indexOf(E.moveKey(played)) !== -1);
+
     let symbol = null;
-    if (humanMoveNo < 2 && loss <= 10) symbol = 'book';                    // opening moves
+    if (inBook) symbol = 'book';
     else if (isBest && oppCanTake && playedScore >= evaluate(s, color) - 50) symbol = '!!';
     else if (isBest && second !== null && best.score - second >= 60) symbol = '!';
     else if (loss >= 160) symbol = '??';
@@ -168,5 +188,5 @@ window.HoptureAI = (function () {
     return { symbol, loss, acc };
   }
 
-  return { evaluate, chooseAIMove, analyzeMove };
+  return { evaluate, chooseAIMove, analyzeMove, search, posKey };
 })();
