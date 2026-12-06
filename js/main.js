@@ -78,6 +78,15 @@
     return cfg.mode === 'hotseat' || state.turn === cfg.side;
   }
 
+  // own crew piece OR own cannon (cannons are objects on the board)
+  function isOwn(v, color) {
+    return v === color || (E.isCannon(v) && v.col === color);
+  }
+
+  function pieceAt(r, c) {
+    return (r >= 0 && r < E.ROWS && c >= 0 && c < E.COLS) ? state.board[r][c] : null;
+  }
+
   function canAct() {
     return !aiThinking && !state.winner && isHumanTurn();
   }
@@ -87,6 +96,14 @@
   }
 
   function moveText(m) {
+    if (m.type === 'shot') {
+      return E.tileCode(m.from[0], m.from[1]) + ' fires ' +
+             E.tileCode(m.cap[0], m.cap[1]) + ' x';
+    }
+    if (m.type === 'push') {
+      return E.tileCode(m.cannon.from[0], m.cannon.from[1]) + ' >> ' +
+             E.tileCode(m.cannon.to[0], m.cannon.to[1]) + ' push';
+    }
     let t = E.tileCode(m.from[0], m.from[1]) + ' -> ' + E.tileCode(m.to[0], m.to[1]);
     if (m.cap) t += ' x';
     if (m.bonus) t += ' -> ' + E.tileCode(m.bonus.to[0], m.bonus.to[1]);
@@ -98,9 +115,11 @@
   }
 
   function playMoveSound(m) {
+    if (m.type === 'shot') { Sfx.sfx('shot'); return; }
+    if (m.type === 'push') { Sfx.sfx('push'); return; }
     if (m.cap) Sfx.sfx('capture');
     else if (m.type === 'bonus' || m.bonus) Sfx.sfx('bonus');
-    else if (m.type === 'hop') Sfx.sfx('hop');
+    else if (m.type === 'hop' || m.type === 'cmove') Sfx.sfx('hop');
     else Sfx.sfx('move');
   }
 
@@ -115,6 +134,9 @@
     if (state.winner) return state.note || '';
     if (state.pending && canAct()) {
       msg = 'Bonus step is mandatory - pick a glowing green tile.';
+    } else if (selected && isOwn(pieceAt(selected[0], selected[1]), state.turn) &&
+               E.isCannon(pieceAt(selected[0], selected[1]))) {
+      msg = 'Cannon selected - red ring = fire, dot = its one move from the bridge.';
     } else if (aiThinking) {
       msg = botName() + ' is thinking...';
     } else if (cfg.mode === 'hotseat') {
@@ -164,27 +186,37 @@
       return;
     }
 
-    const v = state.board[r][c];
-    if (v === state.turn) {
-      const deselect = selected && E.same(selected, [r, c]);
-      selected = deselect ? null : [r, c];
-      if (!deselect) Sfx.sfx('select');
+    const v = pieceAt(r, c);
+
+    // clicking the selected piece again deselects it
+    if (selected && E.same(selected, [r, c])) {
+      selected = null;
       render();
       return;
     }
 
+    // with a piece selected, any move aiming at this tile wins first - that
+    // covers captures, cannon shots (the target may be YOUR own piece) and
+    // pushes onto your own cannon or the golden arrow tile
     if (selected) {
       const legal = E.genMoves(state, state.turn);
       const mine = legal.filter(mv => E.same(mv.from, selected));
-      // exact landing tile first; clicking the enemy piece itself counts as
-      // the capture (same as dropping the piece on it)
       let m = mine.find(mv => E.same(mv.to, [r, c]));
       if (!m) m = mine.find(mv => mv.cap && E.same(mv.cap, [r, c]));
+      if (!m) m = mine.find(mv => mv.type === 'push' && mv.cannon && E.same(mv.cannon.to, [r, c]));
       if (m) {
         humanMove(m);
         return;
       }
     }
+
+    if (isOwn(v, state.turn)) {
+      selected = [r, c];
+      Sfx.sfx('select');
+      render();
+      return;
+    }
+
     selected = null;
     render();
   }
@@ -271,13 +303,18 @@
   /* ---------------- state snapshot (debug copy) ---------------- */
 
   function stateSnapshot() {
-    const white = [], black = [], boardText = [];
+    const white = [], black = [], cannons = [], boardText = [];
     for (let r = 0; r < E.ROWS; r++) {
       let line = '';
       for (let c = 0; c < E.COLS; c++) {
         const v = state.board[r][c];
         if (v === 'w') { white.push(E.tileCode(r, c)); line += 'W'; }
         else if (v === 'b') { black.push(E.tileCode(r, c)); line += 'B'; }
+        else if (E.isCannon(v)) {
+          cannons.push({ side: v.col, tile: E.tileCode(r, c),
+                         canShoot: !v.shot, armed: !!(v.armed && !v.moved && E.onCannonSpot(r, c)) });
+          line += v.col === 'w' ? 'C' : 'K';
+        }
         else line += E.PLAY[r][c] ? '.' : ' ';
       }
       boardText.push(line);
@@ -295,8 +332,8 @@
       stallLimit: E.RULES.stallLimit,
       captured: { whiteLost: state.lost.w, blackLost: state.lost.b },
       specialTiles: { white: E.tileCode(...E.RULES.special.w.tile), black: E.tileCode(...E.RULES.special.b.tile) },
-      white,
-      black,
+      cannonSpots: E.RULES.cannonSpots.map(t => E.tileCode(t[0], t[1])),
+      white, black, cannons,
       boardText
     };
   }
@@ -378,7 +415,7 @@
     if (!piece) return;
     const k = +piece.dataset.k;
     const from = [Math.floor(k / E.COLS), k % E.COLS];
-    if (state.board[from[0]][from[1]] !== state.turn) return;
+    if (!isOwn(pieceAt(from[0], from[1]), state.turn)) return;
     const legal = E.genMoves(state, state.turn)
       .filter(m => E.same(m.from, from) && m.type !== 'skip');
     if (!legal.length) return;
@@ -399,7 +436,9 @@
     drag.el.style.transform =
       `translate(${e.clientX - rect.left - w / 2}px, ${e.clientY - rect.top - h / 2}px)`;
     const t = UI.tileFromPoint(e.clientX, e.clientY);
-    const valid = t && drag.legal.some(m => E.same(m.to, t) || (m.cap && E.same(m.cap, t)));
+    const valid = t && drag.legal.some(m => E.same(m.to, t) ||
+                  (m.cap && E.same(m.cap, t)) ||
+                  (m.type === 'push' && m.cannon && E.same(m.cannon.to, t)));
     clearCellHov();
     if (valid) {
       const cell = boardEl.querySelector(`.cell[data-r="${t[0]}"][data-c="${t[1]}"]`);
@@ -431,10 +470,11 @@
       // drop onto the enemy piece itself counts as the capture
       const capMove = d.legal.find(m => m.cap && E.same(m.cap, t));
       if (capMove) { humanMove(capMove); return; }
-      const m = d.legal.find(mv => E.same(mv.to, t));
+      let m = d.legal.find(mv => E.same(mv.to, t));
+      if (!m) m = d.legal.find(mv => mv.type === 'push' && mv.cannon && E.same(mv.cannon.to, t));
       if (m) { humanMove(m); return; }
       // dropped on another own piece -> switch selection
-      if (state.board[t[0]][t[1]] === state.turn) { onCellClick(t[0], t[1]); return; }
+      if (isOwn(pieceAt(t[0], t[1]), state.turn)) { onCellClick(t[0], t[1]); return; }
     }
     snapBack(d.el, d.from);
   }

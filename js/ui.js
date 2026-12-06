@@ -70,6 +70,7 @@ window.HoptureUI = (function () {
     const movableKeys = new Set(ctx.legal.map(m => tkey(m.from)));
     const targetKeys = new Set(targets.map(m => tkey(m.to)));
     const capKeys = new Set(targets.filter(m => m.cap).map(m => tkey(m.cap)));
+    const destKeys = new Set(targets.filter(m => m.type === 'push' && m.cannon).map(m => tkey(m.cannon.to)));
 
     const cells = els.cells;
     cells.innerHTML = '';
@@ -83,8 +84,14 @@ window.HoptureUI = (function () {
 
         if (PLAY[r][c]) {
           cell.classList.add('play', (r + c) % 2 === 0 ? 'dark' : 'light');
-          if (RULES.bridgeTiles.some(([a, b]) => a === r && b === c)) cell.classList.add('link');
+          // pirate battle zones: two ship decks joined by the bridge crossing
+          const isBridge = RULES.bridgeTiles.some(([a, b]) => a === r && b === c);
+          if (isBridge) cell.classList.add('bridge');
+          else {
+            cell.classList.add(c <= 4 ? 'zone-w' : 'zone-b');
+          }
           if (E.specialOwner(r, c)) cell.classList.add('special');
+          if (E.onCannonSpot(r, c)) cell.classList.add('cannonspot');
           if (state.last && (same(state.last.from, [r, c]) || same(state.last.to, [r, c]))) cell.classList.add('last');
           if (sel && same(sel, [r, c])) cell.classList.add('sel');
           cell.setAttribute('aria-label', E.tileCode(r, c));
@@ -103,9 +110,10 @@ window.HoptureUI = (function () {
           }
 
           const k = r * COLS + c;
+          const ownHere = E.pieceCol(state.board[r][c]) === state.turn;
           if (ctx.canAct &&
-              ((state.board[r][c] === state.turn && movableKeys.has(k)) ||
-               targetKeys.has(k) || capKeys.has(k))) {
+              ((ownHere && movableKeys.has(k)) ||
+               targetKeys.has(k) || capKeys.has(k) || destKeys.has(k))) {
             cell.classList.add('clickable');
           }
         }
@@ -113,10 +121,38 @@ window.HoptureUI = (function () {
       }
     }
 
-    // fx layer: move dots, capture rings (rebuilt each render)
+    // fx layer: move dots, capture rings, shot reticles, push arrows
     const fx = els.fx;
     fx.innerHTML = '';
     for (const m of targets) {
+      if (m.type === 'shot') {
+        // red reticle on the first body in the line (whoever it belongs to)
+        const el = document.createElement('div');
+        el.className = 'ring shot';
+        el.style.width = `calc(100%/${COLS})`;
+        el.style.height = `calc(100%/${ROWS})`;
+        setPos(el, m.cap[0], m.cap[1]);
+        fx.appendChild(el);
+        continue;
+      }
+      if (m.type === 'push') {
+        // golden arrow on the tile the cannon will land on, pointing its way
+        const el = document.createElement('div');
+        el.className = 'fx-tile pushmark';
+        el.style.width = `calc(100%/${COLS})`;
+        el.style.height = `calc(100%/${ROWS})`;
+        setPos(el, m.cannon.to[0], m.cannon.to[1]);
+        const dr = m.cannon.to[0] - m.cannon.from[0];
+        const dc = m.cannon.to[1] - m.cannon.from[1];
+        const ang = Math.atan2(dr, dc) * 180 / Math.PI + 90;
+        const arrow = document.createElement('div');
+        arrow.className = 'push-arrow';
+        arrow.style.transform = `rotate(${ang}deg)`;
+        arrow.innerHTML = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2 4 12h5v10h6V12h5z"/></svg>';
+        el.appendChild(arrow);
+        fx.appendChild(el);
+        continue;
+      }
       const el = document.createElement('div');
       el.className = (m.cap ? 'ring' : 'dot') + (m.type === 'bonus' ? ' bonus' : '');
       el.style.width = `calc(100%/${COLS})`;
@@ -137,13 +173,24 @@ window.HoptureUI = (function () {
         const v = state.board[r][c];
         if (!v) continue;
         const p = document.createElement('div');
-        p.className = 'piece ' + v;
+        const cn = E.isCannon(v);
+        p.className = 'piece ' + (cn
+          ? `cannon ${v.col}${v.shot ? ' spent' : ''}${(v.armed && !v.moved && E.onCannonSpot(r, c)) ? ' armed' : ''}`
+          : v);
         p.dataset.k = r * COLS + c;
         setPos(p, r, c);
         const body = document.createElement('div');
         body.className = 'piece-body';
+        if (cn) {
+          const tube = document.createElement('div');
+          tube.className = 'tube';
+          body.appendChild(tube);
+          const wheel = document.createElement('div');
+          wheel.className = 'wheel';
+          body.appendChild(wheel);
+        }
         if (ctx.selected && same(ctx.selected, [r, c])) body.classList.add('sel');
-        if (ctx.canAct && v === state.turn &&
+        if (ctx.canAct && E.pieceCol(v) === state.turn &&
             ctx.legal.some(m => same(m.from, [r, c]))) {
           body.classList.add('movable');
         }
@@ -170,9 +217,17 @@ window.HoptureUI = (function () {
     // animations for the move that just happened
     if (ctx.anim && ctx.anim.move) {
       const m = ctx.anim.move;
-      animateMove(m);
-      if (m.cap) spawnCaptureFx(m);
-      spawnSparkle(state, m);
+      if (m.type === 'push') {
+        animateMove({ from: m.from, to: m.to });   // pusher steps into the old tile
+        animateCannon(m.cannon);                   // cannon slides one tile ahead
+      } else if (m.type === 'shot') {
+        spawnShotFx(m);
+        spawnCaptureFx(m);
+      } else {
+        animateMove(m);
+        if (m.cap) spawnCaptureFx(m);
+        spawnSparkle(state, m);
+      }
     }
   }
 
@@ -193,6 +248,38 @@ window.HoptureUI = (function () {
     setPos(wrap, midR, midC);
     if (m.bonus) setTimeout(() => setPos(wrap, finR, finC), 190);
     setTimeout(() => wrap.classList.remove('sliding'), 460);
+  }
+
+  // the cannon itself slides one tile when shoved
+  function animateCannon(cn) {
+    const wrap = els.pieces.querySelector(`.piece[data-k="${cn.to[0] * COLS + cn.to[1]}"]`);
+    if (!wrap) return;
+    wrap.style.transition = 'none';
+    setPos(wrap, cn.from[0], cn.from[1]);
+    void wrap.offsetWidth;
+    wrap.style.transition = '';
+    wrap.classList.add('sliding');
+    setPos(wrap, cn.to[0], cn.to[1]);
+    setTimeout(() => wrap.classList.remove('sliding'), 460);
+  }
+
+  // muzzle flash + grey shock ring at the cannon when it fires
+  function spawnShotFx(m) {
+    const flash = document.createElement('div');
+    flash.className = 'muzzle';
+    flash.style.width = `calc(100%/${COLS})`;
+    flash.style.height = `calc(100%/${ROWS})`;
+    setPos(flash, m.from[0], m.from[1]);
+    els.fx.appendChild(flash);
+    setTimeout(() => flash.remove(), 500);
+
+    const boom = document.createElement('div');
+    boom.className = 'boom';
+    boom.style.width = `calc(100%/${COLS})`;
+    boom.style.height = `calc(100%/${ROWS})`;
+    setPos(boom, m.from[0], m.from[1]);
+    els.fx.appendChild(boom);
+    setTimeout(() => boom.remove(), 650);
   }
 
   // captured piece: ghost that pops & fades, plus an expanding red ring

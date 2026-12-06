@@ -408,3 +408,90 @@ details.rules[open] summary::after{transform:rotate(-135deg)}
   .nav-links a{padding:8px 8px;font-size:12px}
   .ov-card h2{font-size:26px}
 }
+
+/* ================= pirate battle: ship decks & bridge ================= */
+.cell.play.zone-w.dark{background:#b3925e}
+.cell.play.zone-w.light{background:#e7d5ab}
+.cell.play.zone-b.dark{background:#7d6244}
+.cell.play.zone-b.light{background:#d2b990}
+.cell.play.bridge{
+  background:repeating-linear-gradient(90deg,#a8825a 0 18%,#8f6c46 18% 40%,#9c7750 40% 62%,#8a663f 62% 84%,#a17d54 84%);
+  box-shadow:inset 0 4px 0 rgba(56,36,18,.35),inset 0 -4px 0 rgba(56,36,18,.35);
+}
+/* dashed rope ring: a cannon pushed here comes alive */
+.cell.play.bridge.cannonspot::before{
+  content:"";position:absolute;inset:12%;border-radius:50%;
+  border:2px dashed rgba(255,255,255,.38);pointer-events:none;
+}
+.cell.play.dark .coord{color:#f2e6c8}
+.cell.play.light .coord{color:#5f4a2e}
+.cell.play.dark.special{background-image:repeating-linear-gradient(45deg,rgba(255,246,214,.35) 0 3px,transparent 3px 9px)}
+.cell.play.light.special{background-image:repeating-linear-gradient(45deg,rgba(96,66,30,.32) 0 3px,transparent 3px 9px)}
+
+/* ================= ship cannon (pure CSS, no images) ================= */
+.piece.cannon .piece-body{
+  border-radius:24%;
+  transition:transform .12s ease;
+}
+.piece.cannon.w .piece-body{
+  background:linear-gradient(180deg,#dcb87c,#b48d52);
+  border:1px solid rgba(70,45,15,.45);
+  box-shadow:0 3px 6px rgba(0,0,0,.35),inset 0 2px 3px rgba(255,255,255,.35);
+}
+.piece.cannon.b .piece-body{
+  background:linear-gradient(180deg,#6b4f30,#48331e);
+  border:1px solid rgba(255,255,255,.14);
+  box-shadow:0 3px 6px rgba(0,0,0,.45),inset 0 2px 3px rgba(255,255,255,.12);
+}
+.piece.cannon .piece-body::after{display:none}
+.piece.cannon .tube{
+  position:absolute;top:18%;height:32%;width:70%;
+  border-radius:5px 9px 9px 5px;
+  background:linear-gradient(180deg,#67717c,#333a42 55%,#171b20);
+  box-shadow:0 2px 3px rgba(0,0,0,.5),inset 0 1px 1px rgba(255,255,255,.25);
+}
+/* white cannons point right (toward the black ship), black cannons point left */
+.piece.cannon.w .tube{left:16%}
+.piece.cannon.b .tube{left:14%;transform:scaleX(-1)}
+.piece.cannon .tube::after{  /* muzzle */
+  content:"";position:absolute;right:-9%;top:-18%;width:22%;height:136%;
+  border-radius:3px;background:#101317;border:1px solid rgba(255,255,255,.18);
+}
+.piece.cannon.b .tube::after{right:auto;left:-9%}
+.piece.cannon .wheel{
+  position:absolute;left:33%;bottom:-2%;width:34%;height:34%;border-radius:50%;
+  background:radial-gradient(circle at 35% 30%,#4c4c48,#181816 70%);
+  border:2px solid #57534b;box-shadow:0 2px 3px rgba(0,0,0,.5);
+}
+.piece.cannon.spent .piece-body{filter:grayscale(.55) brightness(.72)}
+.piece.cannon.spent .tube{background:linear-gradient(180deg,#3d434a,#22262b 55%,#111417)}
+.piece.cannon.armed .piece-body{
+  box-shadow:0 0 0 2px rgba(38,198,218,.85),0 3px 10px rgba(38,198,218,.35);
+  animation:armedPulse 1.3s ease-in-out infinite;
+}
+@keyframes armedPulse{0%,100%{box-shadow:0 0 0 2px rgba(38,198,218,.85),0 3px 10px rgba(38,198,218,.25)}50%{box-shadow:0 0 0 3px rgba(38,198,218,1),0 3px 14px rgba(38,198,218,.5)}}
+
+/* ================= push arrow & shot reticle ================= */
+.fx .fx-tile{position:absolute}
+.fx .pushmark{display:flex;align-items:center;justify-content:center;pointer-events:none}
+.fx .push-arrow{width:54%;height:54%;color:#f7c631;filter:drop-shadow(0 2px 3px rgba(0,0,0,.5));animation:arrowFade 1s infinite}
+.fx .push-arrow svg{width:100%;height:100%;display:block}
+@keyframes arrowFade{0%,100%{opacity:.8}50%{opacity:1}}
+.fx .ring.shot::before{border-color:rgba(226,88,88,.92);animation:shotPulse 1.1s infinite}
+.fx .ring.shot::after{
+  content:"";position:absolute;left:45%;top:45%;width:10%;height:10%;
+  border-radius:50%;background:rgba(226,88,88,.92);
+}
+@keyframes shotPulse{0%,100%{transform:scale(1);opacity:1}50%{transform:scale(1.12);opacity:.7}}
+
+/* ================= cannon fire fx ================= */
+.fx .muzzle::before{
+  content:"";position:absolute;inset:14%;border-radius:50%;
+  background:radial-gradient(circle,#fffbe6 0%,#f7c631 45%,rgba(247,198,49,0) 72%);
+  animation:flashFade .45s ease-out forwards;
+}
+.fx .boom::before{
+  content:"";position:absolute;inset:6%;border-radius:50%;
+  border:5px solid rgba(176,176,170,.8);animation:popFade .6s ease-out forwards;
+}
+@keyframes flashFade{from{transform:scale(.35);opacity:1}to{transform:scale(1.7);opacity:0}}

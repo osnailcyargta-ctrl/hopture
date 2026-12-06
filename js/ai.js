@@ -12,11 +12,11 @@ window.HoptureAI = (function () {
 
   function evaluate(s, ai, myMovesArg) {
     const op = E.opp(ai);
-    let score = (E.countPieces(s, ai) - E.countPieces(s, op)) * 100;        // material
+    let score = (E.countPieces(s, ai) - E.countPieces(s, op)) * 100;        // material (crew only)
     const myMoves = myMovesArg || E.genMoves(s, ai);
     const opMoves = E.genMoves(s, op);
     score += (myMoves.length - opMoves.length) * 4;                         // mobility
-    score += (myMoves.filter(m => m.cap).length) * 6;                       // capture threats
+    score += (myMoves.filter(m => m.cap).length) * 6;                       // capture threats (incl. cannon shots)
     score -= (opMoves.filter(m => m.cap).length) * 6;
     // Urge to trade when ahead: simplifying converts the advantage.
     const matDiff = E.countPieces(s, ai) - E.countPieces(s, op);
@@ -24,7 +24,7 @@ window.HoptureAI = (function () {
     if (matDiff > 0) score += matDiff * (12 - total) * 3;
     for (let r = 0; r < E.ROWS; r++) {                                      // positioning
       for (let c = 0; c < E.COLS; c++) {
-        const v = s.board[r][c];
+        const v = E.pieceCol(s.board[r][c]);
         if (!v) continue;
         const centrality = Math.max(0, 6 - (Math.abs(r - 4) + Math.abs(c - 5)));
         score += v === ai ? centrality : -centrality;
@@ -37,11 +37,11 @@ window.HoptureAI = (function () {
     if (aggression > 0) {
       for (let r = 0; r < E.ROWS; r++) {
         for (let c = 0; c < E.COLS; c++) {
-          if (s.board[r][c] !== ai) continue;
+          if (E.pieceCol(s.board[r][c]) !== ai) continue;
           let nearest = 99;
           for (let r2 = 0; r2 < E.ROWS; r2++) {
             for (let c2 = 0; c2 < E.COLS; c2++) {
-              if (s.board[r2][c2] !== op) continue;
+              if (E.pieceCol(s.board[r2][c2]) !== op) continue;
               nearest = Math.min(nearest, Math.abs(r - r2) + Math.abs(c - c2));
             }
           }
@@ -139,7 +139,13 @@ window.HoptureAI = (function () {
     for (let r = 0; r < E.ROWS; r++) {
       for (let c = 0; c < E.COLS; c++) {
         const v = s.board[r][c];
-        if (v) ps.push(v + r + ',' + c);
+        if (!v) continue;
+        if (E.isCannon(v)) {
+          ps.push('c' + v.col + r + ',' + c +
+                  (v.shot ? 'S' : '') + (v.armed ? 'A' : '') + (v.moved ? 'M' : ''));
+        } else {
+          ps.push(v + r + ',' + c);
+        }
       }
     }
     ps.sort();
