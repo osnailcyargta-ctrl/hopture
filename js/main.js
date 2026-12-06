@@ -317,6 +317,14 @@
   /* ---------------- events ---------------- */
 
   boardEl.addEventListener('click', e => {
+    // The pieces layer sits above the cells, so a click can land on a piece
+    // element instead of a cell — translate the piece key back to its tile.
+    const piece = e.target.closest('.piece[data-k]');
+    if (piece) {
+      const k = +piece.dataset.k;
+      onCellClick(Math.floor(k / E.COLS), k % E.COLS);
+      return;
+    }
     const cell = e.target.closest('.cell[data-r]');
     if (cell) onCellClick(+cell.dataset.r, +cell.dataset.c);
   });
