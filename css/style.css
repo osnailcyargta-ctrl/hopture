@@ -624,3 +624,159 @@ details.rules[open] summary::after{transform:rotate(-135deg)}
 .arka.arch .a-wheel i:nth-child(5){left:15%;top:0%}
 .arka.arch .a-wheel i:nth-child(6){left:60%;top:0%}
 @keyframes wheelSpin{to{transform:rotate(360deg)}}
+
+/* ================= pull & skill move markers ================= */
+.fx .dot.pull::before{background:rgba(247,198,49,.92);animation:pulse 1.1s infinite}
+.fx .dot.skill::before{background:rgba(155,124,245,.9);animation:pulse 1.1s infinite}
+.fx .ring.skill::before{border-color:rgba(155,124,245,.92);animation:shotPulse 1.1s infinite}
+
+/* ================= custom pieces (dev panel) ================= */
+.piece.custom .piece-body::after{display:none}
+.cu-icon{position:absolute;inset:20%}
+.cu-icon svg{width:100%;height:100%;display:block}
+.piece.custom.shielded .piece-body{
+  box-shadow:0 0 0 3px rgba(91,192,235,.95),0 0 18px rgba(91,192,235,.75),
+             0 3px 6px rgba(0,0,0,.35);
+  animation:shieldPulse 1.4s infinite;
+}
+@keyframes shieldPulse{0%,100%{box-shadow:0 0 0 3px rgba(91,192,235,.95),0 0 18px rgba(91,192,235,.75)}50%{box-shadow:0 0 0 2px rgba(91,192,235,.6),0 0 10px rgba(91,192,235,.4)}}
+.piece.custom.cooling{filter:saturate(.55) brightness(.85)}
+
+/* ================= the 8 skill animations ================= */
+.skfx{pointer-events:none;display:flex;align-items:center;justify-content:center}
+.skfx.flash::before{
+  content:"";position:absolute;inset:6%;border-radius:50%;
+  background:radial-gradient(circle,#fff 0%,rgba(255,255,255,.85) 40%,rgba(255,255,255,0) 72%);
+  animation:flashFade .5s ease-out forwards;
+}
+.skfx.pulse::before{
+  content:"";position:absolute;inset:8%;border-radius:50%;
+  border:4px solid rgba(155,124,245,.95);animation:popFade .65s ease-out forwards;
+}
+.skfx.spin::before{
+  content:"";position:absolute;inset:16%;
+  background:conic-gradient(rgba(155,124,245,.9) 0 60deg,rgba(155,124,245,.25) 60deg 120deg,
+            rgba(155,124,245,.9) 120deg 180deg,rgba(155,124,245,.25) 180deg 240deg,
+            rgba(155,124,245,.9) 240deg 300deg,rgba(155,124,245,.25) 300deg 360deg);
+  border-radius:50%;animation:skSpin .8s linear forwards;
+}
+@keyframes skSpin{from{transform:rotate(0) scale(.5);opacity:1}to{transform:rotate(300deg) scale(1.15);opacity:0}}
+.piece-body.fx-glow{animation:fxGlow .9s ease}
+@keyframes fxGlow{0%,100%{box-shadow:none}45%{box-shadow:0 0 24px 9px rgba(155,124,245,.85)}}
+.piece-body.fx-bounce{animation:fxBounce .75s cubic-bezier(.3,.7,.4,1)}
+@keyframes fxBounce{0%,100%{transform:translateY(0)}32%{transform:translateY(-22%)}58%{transform:translateY(-7%)}78%{transform:translateY(-13%)}}
+
+/* ================= sandbox card ================= */
+.rowline.chk{cursor:pointer;gap:8px}
+.rowline.chk input{accent-color:var(--green);width:15px;height:15px}
+.btn.accent{background:var(--red);border-color:var(--red);color:#fff}
+
+/* ================= dev panel (secret) ================= */
+.devpanel{
+  position:fixed;inset:0;z-index:120;display:none;
+  align-items:center;justify-content:center;
+  background:rgba(12,11,10,.72);backdrop-filter:blur(4px);
+}
+.devpanel.open{display:flex;animation:fadeIn .2s ease}
+.dev-card{
+  width:min(760px,94vw);max-height:88vh;overflow:auto;
+  background:var(--panel);border:1px solid var(--border);border-radius:16px;
+  box-shadow:0 24px 70px rgba(0,0,0,.55);padding:16px 18px 20px;
+  animation:popIn .3s cubic-bezier(.2,.9,.3,1.2);
+}
+.dev-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
+.dev-title{font-family:var(--font-head);font-weight:800;font-size:18px;letter-spacing:.5px}
+.dev-tabs{display:flex;gap:6px;margin-bottom:14px;flex-wrap:wrap}
+.dev-tabs button{
+  font:inherit;font-size:12.5px;font-weight:700;padding:7px 12px;border-radius:8px;
+  border:1px solid var(--border);background:var(--btn);color:var(--ink-dim);cursor:pointer;
+}
+.dev-tabs button:hover{background:var(--btn-hi);color:var(--ink)}
+.dev-tabs button.active{background:var(--green);border-color:var(--green);color:#fff}
+.dev-tab{display:none}
+.dev-tab.active{display:block}
+.dev-row{
+  display:flex;align-items:center;gap:10px;padding:7px 8px;border-radius:8px;
+  background:var(--panel-2);border:1px solid var(--border-soft);margin-bottom:6px;
+}
+.dev-row-name{flex:1;font-weight:600;font-size:13px}
+.dev-mini-chip{
+  width:26px;height:26px;border-radius:50%;flex:0 0 26px;overflow:hidden;
+  background:radial-gradient(circle at 34% 28%,#ffffff,#ececec 55%,#c9c8bd);
+  box-shadow:0 2px 4px rgba(0,0,0,.35);display:flex;
+}
+.dev-mini-chip svg{width:100%;height:100%}
+.btn-sm{padding:5px 9px;font-size:12px}
+.btn-sm.danger{color:#ff9c9c;border-color:#5c3535}
+.btn-sm.danger:hover{background:#4a2a2a}
+
+/* placement banner */
+.dev-banner{
+  position:fixed;left:50%;top:62px;transform:translateX(-50%);z-index:110;
+  display:flex;align-items:center;gap:10px;padding:9px 16px;border-radius:10px;
+  background:var(--panel);border:1px solid var(--gold);color:var(--ink);
+  box-shadow:0 10px 30px rgba(0,0,0,.5);font-size:13px;
+}
+.dev-banner b{color:var(--gold)}
+.dev-banner button{
+  font:inherit;font-size:12px;font-weight:700;padding:4px 10px;border-radius:7px;
+  border:1px solid var(--border);background:var(--btn);color:var(--ink);cursor:pointer;
+}
+body.dev-placing #board{cursor:crosshair}
+
+/* ================= maker layout ================= */
+.mk-cols{display:grid;grid-template-columns:minmax(0,300px) minmax(0,1fr);gap:16px}
+@media(max-width:640px){.mk-cols{grid-template-columns:1fr}}
+.ic-canvas{
+  position:relative;width:100%;aspect-ratio:1;border-radius:12px;
+  background:radial-gradient(circle at 34% 28%,#ffffff,#ececec 55%,#c9c8bd);
+  box-shadow:inset 0 0 0 2px rgba(0,0,0,.12),0 3px 8px rgba(0,0,0,.3);
+  overflow:hidden;touch-action:none;
+}
+.ic-shape{position:absolute;cursor:grab;touch-action:none}
+.ic-shape.sel{outline:2px dashed #3a3a34;outline-offset:2px;border-radius:6px}
+.ic-shape-svg{width:100%;height:100%;pointer-events:none}
+.ic-shape-svg svg{width:100%;height:100%;display:block}
+.ic-palette{display:flex;gap:8px;margin-top:10px}
+.ic-palette button{
+  flex:1;aspect-ratio:1;max-width:52px;padding:6px;border-radius:9px;cursor:grab;
+  border:1px solid var(--border);background:var(--btn);
+}
+.ic-palette button:hover{background:var(--btn-hi)}
+.ic-palette svg{width:100%;height:100%;display:block;fill:var(--ink-dim)}
+.ic-ctrls{display:flex;align-items:center;gap:8px;margin-top:10px;flex-wrap:wrap;font-size:12px;color:var(--ink-dim)}
+.ic-ctrls label{display:flex;align-items:center;gap:6px}
+.ic-ctrls input[type=range]{width:86px;accent-color:var(--green)}
+.ic-ctrls input[type=color]{width:34px;height:28px;padding:2px;border:1px solid var(--border);border-radius:6px;background:var(--btn)}
+.mk-preview{display:flex;gap:12px;align-items:center}
+.mk-chip{
+  width:52px;height:52px;border-radius:50%;position:relative;display:block;
+  box-shadow:0 3px 7px rgba(0,0,0,.35);
+}
+.mk-chip.w{background:radial-gradient(circle at 34% 28%,#ffffff,#ececec 55%,#c9c8bd)}
+.mk-chip.b{background:radial-gradient(circle at 34% 28%,#5c5c58,#2c2c2a 55%,#0f0f0e)}
+.mk-chip .cu-icon{inset:20%}
+#mkCode{
+  width:100%;resize:vertical;font-family:"Courier New",ui-monospace,monospace;
+  font-size:12.5px;line-height:1.5;padding:10px;border-radius:8px;
+  background:#1d1b19;color:#d7d5d0;border:1px solid var(--border);
+}
+#mkCode:focus{outline:1px solid var(--green)}
+.mk-errors{font-size:12px;margin-top:6px}
+.mk-err{color:#ff9c9c}
+.mk-ok{color:var(--green)}
+.mk-anims{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.mk-anims button{
+  font:inherit;font-size:12px;font-weight:600;padding:7px 4px;border-radius:8px;
+  border:1px solid var(--border);background:var(--btn);color:var(--ink-dim);cursor:pointer;
+}
+.mk-anims button:hover{background:var(--btn-hi);color:var(--ink)}
+.mk-status{font-size:12.5px;margin-top:8px;min-height:18px}
+.mk-status.good{color:var(--green)}
+.mk-status.bad{color:#ff9c9c}
+.mk-help{margin-top:10px;font-size:12.5px;color:var(--ink-dim)}
+.mk-help summary{cursor:pointer;font-weight:700;color:var(--muted)}
+.mk-help pre{
+  background:#1d1b19;border:1px solid var(--border);border-radius:8px;
+  padding:10px;font-size:11.5px;line-height:1.5;overflow:auto;color:#d7d5d0;
+}

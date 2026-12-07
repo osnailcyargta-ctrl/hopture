@@ -16,12 +16,16 @@
 
   const boardEl = $('board');
 
-  let cfg = { mode: 'bot', side: 'w', level: 'medium', coachId: 'arka' };
+  let cfg = { mode: 'bot', side: 'w', level: 'medium', coachId: 'arka', prevMode: 'bot',
+              sandbox: { mode: 'both', noDraw: true, noEnd: true, deleteMode: false },
+              bvb: { w: 400, b: 400, running: false } };
   let state = null;
   let history = [];            // { snap, logLen } snapshots for undo
   let moveLog = [];            // [{ side, text }]
   let selected = null;         // [r, c] of selected piece
   let aiThinking = false;
+  let aiSeq = 0;               // generation counter: bumps on undo so a
+                               // pending bot timer is discarded
   let gameId = 0;
   let endSoundFor = -1;
   let eloFor = -1;             // gameId the Elo result was applied for
@@ -84,6 +88,15 @@
   // In coach mode the bot opponent is the selected coach.
   const botName = () => (cfg.mode === 'coach' ? Coach.getCoach().name : 'Hopture Bot');
 
+  // Bot vs Bot: each side gets its own Elo, mapped onto search strength.
+  function bvbOverride(color) {
+    const raw = color === 'w' ? cfg.bvb.w : cfg.bvb.b;
+    const elo = Math.max(100, Math.min(1000, Math.round(+raw || 400)));
+    const depth = elo >= 600 ? 6 : elo >= 450 ? 5 : elo >= 300 ? 4 : elo >= 150 ? 3 : 2;
+    const randomChance = elo < 180 ? 0.35 : elo < 280 ? 0.15 : elo < 400 ? 0.05 : 0;
+    return { depth, randomChance, ms: 300 + depth * 180 };
+  }
+
   // Opponent Elo for rated games. Everything is scaled from 100 upward:
   // the player starts at 100 and the bots sit just above that.
   const BOT_ELO = { easy: 100, medium: 250, hard: 500 };
@@ -95,12 +108,14 @@
   function aiCustom() { return cfg.mode === 'coach' ? Coach.getCoach().custom : null; }
 
   function isHumanTurn() {
+    if (cfg.mode === 'sandbox') return true;
+    if (cfg.mode === 'bvb') return false;      // two bots, no human
     return cfg.mode === 'hotseat' || state.turn === cfg.side;
   }
 
-  // own crew piece OR own cannon (cannons are objects on the board)
+  // own crew piece OR own cannon / custom piece (both are objects on the board)
   function isOwn(v, color) {
-    return v === color || (E.isCannon(v) && v.col === color);
+    return v === color || ((E.isCannon(v) || E.isCustom(v)) && v.col === color);
   }
 
   function pieceAt(r, c) {
@@ -108,6 +123,7 @@
   }
 
   function canAct() {
+    if (cfg.mode === 'sandbox') return !state.winner;
     return !aiThinking && !state.winner && isHumanTurn();
   }
 
@@ -124,6 +140,18 @@
       return E.tileCode(m.cannon.from[0], m.cannon.from[1]) + ' >> ' +
              E.tileCode(m.cannon.to[0], m.cannon.to[1]) + ' push';
     }
+    if (m.type === 'pull') {
+      return E.tileCode(m.cannon.from[0], m.cannon.from[1]) + ' << ' +
+             E.tileCode(m.cannon.to[0], m.cannon.to[1]) + ' pull';
+    }
+    if (m.type === 'skill') {
+      const pv = pieceAt(m.from[0], m.from[1]);
+      const def = (pv && window.HoptureCustom) ? window.HoptureCustom.get(pv.def) : null;
+      const sk = (def && def.skills && def.skills[m.skill]) || null;
+      let t = E.tileCode(m.from[0], m.from[1]) + ' ' + (sk ? sk.name : 'skill');
+      if (m.cap) t += ' ' + E.tileCode(m.cap[0], m.cap[1]) + ' x';
+      return t;
+    }
     let t = E.tileCode(m.from[0], m.from[1]) + ' -> ' + E.tileCode(m.to[0], m.to[1]);
     if (m.cap) t += ' x';
     if (m.type === 'cbonus') t += ' bonus';
@@ -137,7 +165,8 @@
 
   function playMoveSound(m) {
     if (m.type === 'shot') { Sfx.sfx('shot'); return; }
-    if (m.type === 'push') { Sfx.sfx('push'); return; }
+    if (m.type === 'push' || m.type === 'pull') { Sfx.sfx('push'); return; }
+    if (m.type === 'skill') { Sfx.sfx(m.cap ? 'capture' : 'bonus'); return; }
     if (m.cap) Sfx.sfx('capture');
     else if (m.type === 'bonus' || m.bonus) Sfx.sfx('bonus');
     else if (m.type === 'hop' || m.type === 'hop2' ||
@@ -147,13 +176,24 @@
 
   function playEndSound() {
     if (state.winner === 'draw') Sfx.sfx('draw');
-    else if (cfg.mode === 'hotseat') Sfx.sfx('win');
+    else if (cfg.mode === 'hotseat' || cfg.mode === 'bvb') Sfx.sfx('win');
     else Sfx.sfx(state.winner === cfg.side ? 'win' : 'lose');
   }
 
   function statusText() {
     let msg;
     if (state.winner) return state.note || '';
+    if (cfg.mode === 'sandbox') {
+      if (cfg.sandbox.deleteMode) return 'SANDBOX - click any piece to delete it.';
+      const label = { legal: 'legal moves only', illegal: 'FREE moves - anything goes',
+                      both: 'legal + free (illegal) moves',
+                      off: 'moves off - add / delete only' }[cfg.sandbox.mode] || '';
+      return 'SANDBOX - ' + label + (selected ? ' - drag anywhere.' : ' - pick any piece.');
+    }
+    if (cfg.mode === 'bvb') {
+      if (aiThinking) return 'The bots are thinking...';
+      return cfg.bvb.running ? 'Bot vs Bot - running.' : 'Bot vs Bot - stopped.';
+    }
     if (state.pending && canAct()) {
       const pv = pieceAt(state.pending[0], state.pending[1]);
       msg = E.isCannon(pv)
@@ -180,8 +220,17 @@
   /* ---------------- render ---------------- */
 
   function render(animMove) {
-    const legal = (!state.winner && isHumanTurn()) ? E.genMoves(state, state.turn) : [];
-    const won = cfg.mode === 'hotseat' ? true : state.winner === cfg.side;
+    let legal;
+    if (state.winner || !isHumanTurn()) {
+      legal = [];
+    } else if (cfg.mode === 'sandbox') {
+      // sandbox: every piece on the board is selectable and movable
+      legal = E.genMoves(state, 'w').concat(E.genMoves(state, 'b'));
+    } else {
+      legal = E.genMoves(state, state.turn);
+    }
+    const won = (cfg.mode === 'hotseat' || cfg.mode === 'bvb')
+      ? true : state.winner === cfg.side;
     UI.render(state, {
       legal,
       selected,
@@ -197,6 +246,8 @@
       elo: Elo.load(),
       eloResult,
       botElo: botElo(),
+      sandbox: cfg.mode === 'sandbox' ? { ...cfg.sandbox } : null,
+      bvb: cfg.mode === 'bvb' ? { ...cfg.bvb } : null,
       showConfetti: !!(state.winner && state.winner !== 'draw' && won && endSoundFor === gameId),
       status: statusText()
     });
@@ -213,6 +264,8 @@
 
   function onCellClick(r, c) {
     if (!canAct()) return;
+
+    if (cfg.mode === 'sandbox') { sandboxClick(r, c); return; }
 
     if (state.pending) {
       const legal = E.genMoves(state, state.turn);
@@ -280,9 +333,130 @@
     afterChange(m);
   }
 
+  /* ---------------- sandbox mode ----------------
+     Dev tool: the rules melt away. Every piece of both sides is movable,
+     legal moves and free (illegal) moves can be toggled independently,
+     pieces can be added / deleted, the draw limit and even the whole
+     game-over check can be switched off. */
+
+  function sandboxPost(ns) {
+    if (cfg.sandbox.noEnd) { ns.winner = null; ns.note = ''; }
+    else if (ns.winner === 'draw' && cfg.sandbox.noDraw) {
+      ns.winner = null; ns.note = ''; ns.stall = 0;
+    }
+  }
+
+  function selectSandbox(r, c) {
+    const v = pieceAt(r, c);
+    if (v && E.pieceCol(v)) { selected = [r, c]; Sfx.sfx('select'); }
+    else selected = null;
+    render();
+  }
+
+  function sandboxExecute(m) {
+    const mover = E.pieceCol(pieceAt(m.from[0], m.from[1]));
+    history.push(snapshot());
+    playMoveSound(m);
+    logMove(m, mover, null);
+    if (m.cap) m.capColor = state.board[m.cap[0]][m.cap[1]];
+    const s2 = E.cloneState(state);
+    s2.turn = mover;                       // the piece's own side moves, turn be damned
+    const ns = E.applyMove(s2, m);
+    ns.pending = null;                     // no forced bonus steps while testing
+    sandboxPost(ns);
+    state = ns;
+    selected = null;
+    afterChange(m);
+  }
+
+  function sandboxIllegal(from, to) {
+    const v = pieceAt(from[0], from[1]);
+    if (!v || !E.inPlay(to[0], to[1])) return;
+    const col = E.pieceCol(v);
+    const t = pieceAt(to[0], to[1]);
+    if (t && E.pieceCol(t) === col) return;      // own piece: never an illegal capture
+    history.push(snapshot());
+    const s2 = E.cloneState(state);
+    if (t) {
+      s2.kills[col].push(E.pieceCol(t));
+      s2.board[to[0]][to[1]] = null;
+    }
+    s2.board[from[0]][from[1]] = null;
+    s2.board[to[0]][to[1]] = v;
+    s2.last = { from, to };
+    s2.pending = null;
+    sandboxPost(s2);
+    state = s2;
+    moveLog.push({ side: col,
+      text: E.tileCode(from[0], from[1]) + ' -> ' + E.tileCode(to[0], to[1]) +
+            (t ? ' x' : '') + ' illegal', symbol: null });
+    selected = null;
+    Sfx.sfx(t ? 'capture' : 'move');
+    afterChange(null);
+  }
+
+  function sandboxClick(r, c) {
+    if (cfg.sandbox.deleteMode) {
+      if (pieceAt(r, c)) removePiece(r, c);
+      return;
+    }
+    if (cfg.sandbox.mode === 'off') { selected = null; render(); return; }
+    if (!E.inPlay(r, c)) return;
+    const selV = selected ? pieceAt(selected[0], selected[1]) : null;
+    if (!selV) { selectSandbox(r, c); return; }
+    if (E.same(selected, [r, c])) { selected = null; render(); return; }
+    const col = E.pieceCol(selV);
+    const legal = cfg.sandbox.mode === 'illegal' ? [] :
+      E.genMoves(state, col).filter(m => E.same(m.from, selected));
+    let m = legal.find(mv => mv.cap && E.same(mv.cap, [r, c]));
+    if (!m) m = legal.find(mv => E.same(mv.to, [r, c]) && !E.same(mv.from, mv.to));
+    if (!m) m = legal.find(mv => mv.type === 'push' && mv.cannon && E.same(mv.cannon.to, [r, c]));
+    if (m) { sandboxExecute(m); return; }
+    const tv = pieceAt(r, c);
+    if (cfg.sandbox.mode !== 'legal' &&
+        (!tv || E.pieceCol(tv) !== col)) {
+      sandboxIllegal(selected, [r, c]);       // empty tile or enemy: free move
+      return;
+    }
+    selectSandbox(r, c);                      // own piece: switch selection
+  }
+
+  /* ---------------- dev placements (add / delete pieces) ---------------- */
+
+  function placePiece(r, c, spec) {
+    if (!E.inPlay(r, c)) return false;
+    const parts = String(spec).split(':');
+    let v = null;
+    if (parts[0] === 'crew') v = parts[1] === 'b' ? 'b' : 'w';
+    else if (parts[0] === 'cannon') v = E.makeCannon(parts[1] === 'b' ? 'b' : 'w');
+    else if (parts[0] === 'custom') {
+      const def = window.HoptureCustom.get(parts[1]);
+      if (def) v = E.makeCustom(parts[2] === 'b' ? 'b' : 'w', def.id);
+    }
+    if (!v) return false;
+    history.push(snapshot());
+    state = E.cloneState(state);
+    state.pending = null;
+    state.board[r][c] = v;
+    selected = null;
+    afterChange(null);
+    return true;
+  }
+
+  function removePiece(r, c) {
+    if (!pieceAt(r, c)) return;
+    history.push(snapshot());
+    state = E.cloneState(state);
+    state.pending = null;
+    state.board[r][c] = null;
+    selected = null;
+    afterChange(null);
+  }
+
   function afterChange(animMove) {
-    // rated result: applies once per game (draws count as half)
-    if (state.winner && eloFor !== gameId && cfg.mode !== 'hotseat') {
+    // rated result: applies once per game (draws count as half) - only the
+    // human modes are rated; sandbox and bot vs bot never touch the Elo
+    if (state.winner && eloFor !== gameId && (cfg.mode === 'bot' || cfg.mode === 'coach')) {
       eloFor = gameId;
       const score = state.winner === 'draw' ? 0.5 : (state.winner === cfg.side ? 1 : 0);
       eloResult = Elo.applyResult(botElo(), score);
@@ -295,15 +469,22 @@
       }
       return;
     }
-    if (!isHumanTurn()) {
+    if (!isHumanTurn() && !(cfg.mode === 'bvb' && !cfg.bvb.running)) {
       aiThinking = true;
       renderLight();
       const id = gameId;
-      const delay = cfg.mode === 'coach' ? Coach.getCoach().think : 380;
+      const seq = aiSeq;
+      const delay = cfg.mode === 'coach' ? Coach.getCoach().think
+                  : cfg.mode === 'bvb' ? 450 : 380;
       setTimeout(() => {
-        if (id !== gameId) return;
+        if (id !== gameId || seq !== aiSeq) return;
+        if (cfg.mode === 'bvb' && !cfg.bvb.running) { aiThinking = false; render(); return; }
         const aiColor = state.turn;
-        const m = AI.chooseAIMove(state, aiLevel(), aiColor, aiCustom());
+        // in bot vs bot every ply is undoable; vs Bot keeps the "undo my
+        // last move + the bot's reply" behaviour and stays one snapshot deep
+        if (cfg.mode === 'bvb') history.push(snapshot());
+        const m = AI.chooseAIMove(state, aiLevel(), aiColor,
+          cfg.mode === 'bvb' ? bvbOverride(aiColor) : aiCustom());
         aiThinking = false;
         if (!m) return;
         // classify the bot's own move too when the coach is watching
@@ -334,7 +515,15 @@
   }
 
   function undo() {
-    if (aiThinking || history.length === 0) return;
+    if (history.length === 0) return;
+    if (cfg.mode === 'bvb') {
+      // spectator undo: kill the running bot loop and any pending timer first
+      cfg.bvb.running = false;
+      aiThinking = false;
+      aiSeq++;
+    } else if (aiThinking) {
+      return;
+    }
     const h = history.pop();
     state = h.snap;
     moveLog.length = h.logLen;
@@ -358,6 +547,44 @@
     // hand the turn over to the bot when needed (e.g. when the player is black)
     afterChange(null);
     Sfx.sfx('start');
+  }
+
+  /* ---------------- mode switching (dev panel + sandbox) ---------------- */
+
+  function setMode(m) {
+    if (cfg.mode === m) return;
+    if (cfg.mode === 'bvb') cfg.bvb.running = false;
+    if (m === 'sandbox') {
+      cfg.prevMode = cfg.mode;
+      cfg.mode = 'sandbox';
+      selected = null;
+      render();
+      return;
+    }
+    cfg.mode = m;
+    restart();
+  }
+
+  // leaving the sandbox keeps the edited position, it only restores the rules
+  function exitSandbox() {
+    if (cfg.mode !== 'sandbox') return;
+    cfg.mode = cfg.prevMode || 'bot';
+    selected = null;
+    state = E.normalize(state);
+    render();
+  }
+
+  function bvbStart() {
+    if (cfg.mode !== 'bvb') return;
+    cfg.bvb.running = true;
+    if (!aiThinking) afterChange(null);
+    else render();
+  }
+
+  function bvbStop() {
+    cfg.bvb.running = false;
+    aiThinking = false;
+    render();
   }
 
   /* ---------------- state snapshot (debug copy) ---------------- */
@@ -485,10 +712,22 @@
     if (!piece) return;
     const k = +piece.dataset.k;
     const from = [Math.floor(k / E.COLS), k % E.COLS];
-    if (!isOwn(pieceAt(from[0], from[1]), state.turn)) return;
-    const legal = E.genMoves(state, state.turn)
-      .filter(m => E.same(m.from, from));
-    if (!legal.length) return;
+    const v = pieceAt(from[0], from[1]);
+
+    let legal = [];
+    if (cfg.mode === 'sandbox') {
+      if (cfg.sandbox.deleteMode || cfg.sandbox.mode === 'off') return;
+      if (!v || !E.pieceCol(v)) return;
+      if (cfg.sandbox.mode !== 'illegal') {
+        legal = E.genMoves(state, E.pieceCol(v)).filter(m => E.same(m.from, from));
+      }
+      // legal-only needs a legal target; both/illegal let anything drag
+      if (cfg.sandbox.mode === 'legal' && !legal.length) return;
+    } else {
+      if (!isOwn(v, state.turn)) return;
+      legal = E.genMoves(state, state.turn).filter(m => E.same(m.from, from));
+      if (!legal.length) return;
+    }
     e.preventDefault();
     drag = { el: piece, from, legal, moved: false,
              startX: e.clientX, startY: e.clientY };
@@ -537,17 +776,30 @@
 
     const t = cancelled ? null : UI.tileFromPoint(e.clientX, e.clientY);
     if (t) {
+      // sandbox moves are applied by their own piece's side, never by state.turn
+      const exec = cfg.mode === 'sandbox' ? sandboxExecute : humanMove;
       // firing is drag-only and exact: the drop has to land on the tile the
       // target piece stands on. Dropping it backward, upward, short, or on
       // the cannon itself never fires - the cannon just snaps back.
       const shot = d.legal.find(m => m.type === 'shot' && E.same(m.cap, t));
-      if (shot) { humanMove(shot); return; }
+      if (shot) { exec(shot); return; }
       // dropping onto another capturable piece counts as that capture
       const capMove = d.legal.find(m => m.cap && E.same(m.cap, t));
-      if (capMove) { humanMove(capMove); return; }
+      if (capMove) { exec(capMove); return; }
       let m = d.legal.find(mv => mv.type !== 'shot' && E.same(mv.to, t));
       if (!m) m = d.legal.find(mv => mv.type === 'push' && mv.cannon && E.same(mv.cannon.to, t));
-      if (m) { humanMove(m); return; }
+      if (m) { exec(m); return; }
+      // sandbox fallback: the drop was not a legal move - if free moves are
+      // on, the piece simply goes there anyway (capturing whatever sits on
+      // the target). Dropping on an own piece switches selection instead.
+      if (cfg.mode === 'sandbox' && cfg.sandbox.mode !== 'off' &&
+          cfg.sandbox.mode !== 'legal' && E.inPlay(t[0], t[1])) {
+        const tv = pieceAt(t[0], t[1]);
+        const col = E.pieceCol(pieceAt(d.from[0], d.from[1]));
+        if (!tv || E.pieceCol(tv) !== col) { sandboxIllegal(d.from, t); return; }
+        onCellClick(t[0], t[1]);
+        return;
+      }
       // dropped on another own piece -> switch selection
       if (isOwn(pieceAt(t[0], t[1]), state.turn)) { onCellClick(t[0], t[1]); return; }
     }
@@ -620,6 +872,54 @@
   $('againBtn').addEventListener('click', restart);
   $('copyBtn').addEventListener('click', copyState);
   $('endUndoBtn').addEventListener('click', undo);
+
+  /* ---------------- sandbox sidebar card ---------------- */
+
+  const sbCard = $('sandboxCard');
+  if (sbCard) {
+    $('sbMode').addEventListener('change', e =>
+      window.HoptureMain.sandbox.set({ mode: e.target.value }));
+    $('sbNoDraw').addEventListener('change', e =>
+      window.HoptureMain.sandbox.set({ noDraw: e.target.checked }));
+    $('sbNoEnd').addEventListener('change', e =>
+      window.HoptureMain.sandbox.set({ noEnd: e.target.checked }));
+    $('sbDelete').addEventListener('click', () =>
+      window.HoptureMain.sandbox.set({ deleteMode: !cfg.sandbox.deleteMode }));
+    $('sbAdd').addEventListener('click', () => {
+      if (window.HoptureDev) window.HoptureDev.open('pieces');
+    });
+    $('sbExit').addEventListener('click', exitSandbox);
+  }
+
+  /* ---------------- dev panel bridge ----------------
+     The panel itself lives in js/dev.js; it drives the game through this
+     tiny API. There is no visible button anywhere - the panel is a secret. */
+
+  window.HoptureMain = {
+    restart, undo,
+    mode: () => cfg.mode,
+    setMode,
+    place: placePiece,
+    remove: removePiece,
+    bvb: {
+      setElo(w, b) {
+        const cl = x => Math.max(100, Math.min(1000, Math.round(+x || 400)));
+        cfg.bvb.w = cl(w); cfg.bvb.b = cl(b);
+        render();
+      },
+      elos: () => ({ w: cfg.bvb.w, b: cfg.bvb.b }),
+      start: bvbStart,
+      stop: bvbStop,
+      running: () => cfg.bvb.running
+    },
+    sandbox: {
+      set(patch) { Object.assign(cfg.sandbox, patch || {}); selected = null; render(); },
+      get: () => ({ ...cfg.sandbox }),
+      enter() { setMode('sandbox'); },
+      exit: exitSandbox
+    },
+    refresh: () => render()
+  };
 
   const rulesLink = document.getElementById('navRules');
   const rulesPanel = document.getElementById('rulesPanel');

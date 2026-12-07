@@ -34,9 +34,21 @@ window.HoptureUI = (function () {
     initArrows();
   }
 
-  // 'w' / 'b' string or a cannon object -> css class fragment
+  // 'w' / 'b' string, cannon or custom piece object -> css class fragment
   function colorClassOf(v) {
-    return E.isCannon(v) ? "cannon " + v.col : (v || "b");
+    if (E.isCannon(v)) return "cannon " + v.col;
+    if (E.isCustom(v)) return "custom " + v.col;
+    return v || "b";
+  }
+
+  // icon markup for the middle of a custom piece chip
+  function customIconHTML(v) {
+    const reg = window.HoptureCustom;
+    const def = (v && reg) ? reg.get(v.def) : null;
+    const ic = document.createElement('div');
+    ic.className = 'cu-icon';
+    ic.innerHTML = def ? reg.iconSVG(def.icon) : '';
+    return ic;
   }
 
   // pixel centre + tile size inside the board (fx layer shares this space)
@@ -169,8 +181,21 @@ window.HoptureUI = (function () {
         fx.appendChild(el);
         continue;
       }
+      if (m.type === 'skill') {
+        // custom piece skills: purple ring on the snipe target / on a
+        // shielded piece, purple dot on a blink or dash landing tile
+        const el = document.createElement('div');
+        el.className = (m.cap || m.to[0] === m.from[0] && m.to[1] === m.from[1])
+          ? 'ring skill' : 'dot skill';
+        el.style.width = `calc(100%/${COLS})`;
+        el.style.height = `calc(100%/${ROWS})`;
+        setPos(el, m.cap ? m.cap[0] : m.to[0], m.cap ? m.cap[1] : m.to[1]);
+        fx.appendChild(el);
+        continue;
+      }
       const el = document.createElement('div');
       el.className = (m.cap ? 'ring' : 'dot')
+        + (m.type === 'pull' ? ' pull' : '')
         + ((m.type === 'bonus' || m.type === 'cbonus') ? ' bonus' : '');
       el.style.width = `calc(100%/${COLS})`;
       el.style.height = `calc(100%/${ROWS})`;
@@ -191,8 +216,11 @@ window.HoptureUI = (function () {
         if (!v) continue;
         const p = document.createElement('div');
         const cn = E.isCannon(v);
+        const cu = E.isCustom(v);
         p.className = 'piece ' + (cn
           ? `cannon ${v.col}${v.shot ? ' spent' : ''}${E.onCannonSpot(r, c) ? ' armed' : ''}`
+          : cu
+          ? `custom ${v.col}${E.isShielded(v) ? ' shielded' : ''}${(v.cd || 0) > 0 ? ' cooling' : ''}`
           : v);
         p.dataset.k = r * COLS + c;
         setPos(p, r, c);
@@ -204,6 +232,7 @@ window.HoptureUI = (function () {
           ic.innerHTML = CANNON_SVG;
           body.appendChild(ic);
         }
+        if (cu) body.appendChild(customIconHTML(v));
         if (ctx.selected && same(ctx.selected, [r, c])) body.classList.add('sel');
         if (ctx.canAct && E.pieceCol(v) === state.turn &&
             ctx.legal.some(m => same(m.from, [r, c]))) {
@@ -236,6 +265,14 @@ window.HoptureUI = (function () {
         animateMove({ from: m.from, to: m.to });   // pusher steps into the old tile
         animateCannon(m.cannon);                   // cannon slides one tile ahead
         spawnPushFx(m);                            // dust kicked up behind it
+      } else if (m.type === 'pull') {
+        animateMove({ from: m.from, to: m.to });   // the piece steps back
+        animateCannon(m.cannon);                   // the cannon follows behind
+        spawnPushFx(m);                            // dust dragged along
+      } else if (m.type === 'skill') {
+        if (m.cap) spawnCaptureFx(m);              // snipe: the target pops
+        if (m.from[0] !== m.to[0] || m.from[1] !== m.to[1]) animateMove(m);
+        spawnSkillFx(state, m);                    // one of the 8 skill animations
       } else if (m.type === 'shot') {
         spawnShotFx(m);                            // tracer + explosion + shake
         spawnCaptureFx(m);
@@ -246,6 +283,65 @@ window.HoptureUI = (function () {
         spawnSparkle(state, m);
       }
     }
+  }
+
+  /* ---------------- skill animations (the 8 dev-panel choices) ---------------- */
+
+  // maps a skill's `anim` choice onto a visible effect at the piece's tile
+  function spawnSkillFx(state, m) {
+    const tile = (m.from[0] === m.to[0] && m.from[1] === m.to[1] && m.cap) ? m.cap : m.to;
+    const pv = state.board[tile[0]][tile[1]];
+    const reg = window.HoptureCustom;
+    const def = (pv && reg) ? reg.get(pv.def) : null;
+    const sk = (def && def.skills && def.skills[m.skill]) || null;
+    const anim = (sk && sk.anim) || (def && def.anim) || 'glow';
+    const [r, c] = tile;
+
+    if (anim === 'sparkle') { spawnBonusFx({ to: [r, c] }); return; }
+    if (anim === 'burst') {
+      const { x, y } = tilePx(r, c);
+      for (let i = 0; i < 12; i++) {
+        const p = document.createElement('div');
+        p.className = 'debris';
+        const s = 4 + Math.random() * 5;
+        p.style.width = p.style.height = s + 'px';
+        p.style.background = ['#9b7cf5', '#f7c631', '#ffffff', '#5bc0eb'][(Math.random() * 4) | 0];
+        p.style.left = x + 'px';
+        p.style.top = y + 'px';
+        els.fx.appendChild(p);
+        const ang = Math.random() * Math.PI * 2;
+        const dist = 22 + Math.random() * 52;
+        p.animate([
+          { transform: 'translate(0,0) scale(1)', opacity: 1 },
+          { transform: `translate(${Math.cos(ang) * dist}px,${Math.sin(ang) * dist}px) scale(.3)`, opacity: 0 }
+        ], { duration: 420 + Math.random() * 260, easing: 'ease-out' }).onfinish = () => p.remove();
+      }
+      return;
+    }
+    if (anim === 'shake') {
+      els.frame.classList.add('shake');
+      setTimeout(() => els.frame.classList.remove('shake'), 380);
+      return;
+    }
+    if (anim === 'bounce' || anim === 'glow') {
+      const wrap = els.pieces.querySelector(`.piece[data-k="${r * COLS + c}"] .piece-body`);
+      if (wrap) {
+        const cls = anim === 'bounce' ? 'fx-bounce' : 'fx-glow';
+        wrap.classList.remove(cls);
+        void wrap.offsetWidth;
+        wrap.classList.add(cls);
+        setTimeout(() => wrap.classList.remove(cls), 950);
+      }
+      return;
+    }
+    // flash / pulse / spin: a short-lived overlay on the tile
+    const el = document.createElement('div');
+    el.className = 'skfx ' + anim;
+    el.style.width = `calc(100%/${COLS})`;
+    el.style.height = `calc(100%/${ROWS})`;
+    setPos(el, r, c);
+    els.fx.appendChild(el);
+    setTimeout(() => el.remove(), 800);
   }
 
   // FLIP slide: place the piece at its origin instantly, then transition to target.
@@ -462,6 +558,7 @@ window.HoptureUI = (function () {
       ic.innerHTML = CANNON_SVG;
       gb.appendChild(ic);
     }
+    if (E.isCustom(m.capColor)) gb.appendChild(customIconHTML(m.capColor));
     ghost.appendChild(gb);
     els.pieces.appendChild(ghost);
     setTimeout(() => ghost.remove(), 600);
@@ -546,15 +643,35 @@ window.HoptureUI = (function () {
     els.wLeft.textContent = E.countPieces(state, 'w');
     els.bLeft.textContent = E.countPieces(state, 'b');
     els.capCount.textContent = ctx.legal.filter(m => m.cap).length;
-    els.stall.textContent = `${state.stall}/${RULES.stallLimit}`;
+    els.stall.textContent = (ctx.sandbox && ctx.sandbox.noDraw)
+      ? 'off' : `${state.stall}/${RULES.stallLimit}`;
 
     // mode / side buttons
     els.modeBtns.forEach(b => b.classList.toggle('active', b.dataset.mode === cfg.mode));
     els.sideBtns.forEach(b => {
       b.classList.toggle('active', b.dataset.side === cfg.side);
-      b.disabled = cfg.mode === 'hotseat';
+      b.disabled = cfg.mode === 'hotseat' || cfg.mode === 'sandbox' || cfg.mode === 'bvb';
     });
-    els.difficulty.disabled = cfg.mode === 'hotseat';
+    els.difficulty.disabled = cfg.mode === 'hotseat' || cfg.mode === 'sandbox' || cfg.mode === 'bvb';
+
+    // sandbox card (only while the sandbox is on)
+    const sb = document.getElementById('sandboxCard');
+    if (sb) {
+      sb.style.display = cfg.mode === 'sandbox' ? '' : 'none';
+      if (ctx.sandbox) {
+        const modeSel = document.getElementById('sbMode');
+        if (modeSel) modeSel.value = ctx.sandbox.mode;
+        const nd = document.getElementById('sbNoDraw');
+        if (nd) nd.checked = !!ctx.sandbox.noDraw;
+        const ne = document.getElementById('sbNoEnd');
+        if (ne) ne.checked = !!ctx.sandbox.noEnd;
+        const del = document.getElementById('sbDelete');
+        if (del) {
+          del.textContent = ctx.sandbox.deleteMode ? 'Delete: ON' : 'Delete: off';
+          del.classList.toggle('accent', !!ctx.sandbox.deleteMode);
+        }
+      }
+    }
 
     // controls
     els.undoBtn.disabled = ctx.aiThinking || ctx.historyLen === 0;
@@ -592,12 +709,14 @@ window.HoptureUI = (function () {
 
   function renderPlayers(state, ctx) {
     const cfg = ctx.cfg;
-    const bottomSide = cfg.mode === 'hotseat' ? 'w' : cfg.side;
+    const bvb = cfg.mode === 'bvb';
+    const bottomSide = (cfg.mode === 'hotseat' || bvb) ? 'w' : cfg.side;
     const topSide = E.opp(bottomSide);
     const coach = window.HoptureCoach.getCoach();
 
     const nameFor = side => {
       if (cfg.mode === 'hotseat') return side === 'w' ? 'White' : 'Black';
+      if (bvb) return 'Bot ' + (side === 'w' ? 'White' : 'Black');
       return side === cfg.side ? 'You' : (cfg.mode === 'coach' ? coach.name : 'Hopture Bot');
     };
 
@@ -619,8 +738,13 @@ window.HoptureUI = (function () {
     }
 
     // Elo pills: player below, opponent above (hidden in hotseat)
-    els.bottomElo.textContent = cfg.mode !== 'hotseat' && ctx.elo ? ctx.elo.rating : '';
-    els.topElo.textContent = cfg.mode !== 'hotseat' ? (ctx.botElo != null ? ctx.botElo : '') : '';
+    if (bvb) {
+      els.bottomElo.textContent = ctx.bvb ? ctx.bvb.w : '';
+      els.topElo.textContent = ctx.bvb ? ctx.bvb.b : '';
+    } else {
+      els.bottomElo.textContent = cfg.mode !== 'hotseat' && ctx.elo ? ctx.elo.rating : '';
+      els.topElo.textContent = cfg.mode !== 'hotseat' ? (ctx.botElo != null ? ctx.botElo : '') : '';
+    }
 
     setPlayer(els.topName, els.topChips, els.topMat, state, topSide, nameFor(topSide));
     setPlayer(els.bottomName, els.bottomChips, els.bottomMat, state, bottomSide, nameFor(bottomSide));
@@ -712,10 +836,12 @@ window.HoptureUI = (function () {
       els.endText.innerHTML = `<p class="note">${state.note || 'Draw.'}</p>` + eloLineHTML(ctx);
       els.endUndo.style.display = 'none';
     } else {
-      const won = ctx.cfg.mode === 'hotseat' ? true : state.winner === ctx.cfg.side;
+      const colorName = state.winner === 'w' ? 'White' : 'Black';
+      const named = ctx.cfg.mode === 'hotseat' || ctx.cfg.mode === 'bvb';
+      const won = named ? true : state.winner === ctx.cfg.side;
       card.classList.add(won ? 'win' : 'lose');
-      els.endTitle.textContent = ctx.cfg.mode === 'hotseat'
-        ? (state.winner === 'w' ? 'White wins' : 'Black wins')
+      els.endTitle.textContent = named
+        ? colorName + ' wins'
         : (won ? 'Victory' : 'Defeat');
       const loser = E.opp(state.winner) === 'w' ? 'White' : 'Black';
       els.endText.innerHTML = `<p class="note">All ${loser} pieces are eliminated.</p>` + eloLineHTML(ctx) +

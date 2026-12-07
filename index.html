@@ -10,7 +10,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@600;700;800&family=Noto+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="css/style.css?v=20261207" />
+<link rel="stylesheet" href="css/style.css?v=20261208" />
 </head>
 <body>
 
@@ -226,10 +226,30 @@
       <div id="coachLog" class="coachlog"></div>
     </div>
 
+    <div id="sandboxCard" class="card" style="display:none">
+      <div class="card-title">Sandbox</div>
+      <div class="rowline"><span>Moves</span>
+        <select id="sbMode">
+          <option value="legal">Legal only</option>
+          <option value="illegal">Illegal only</option>
+          <option value="both" selected>Legal + illegal</option>
+          <option value="off">All off</option>
+        </select>
+      </div>
+      <label class="rowline chk"><input type="checkbox" id="sbNoDraw" checked> No draw limit</label>
+      <label class="rowline chk"><input type="checkbox" id="sbNoEnd" checked> No game over</label>
+      <div class="btnrow">
+        <button id="sbAdd" class="btn">Add piece</button>
+        <button id="sbDelete" class="btn">Delete: off</button>
+        <button id="sbExit" class="btn">Exit sandbox</button>
+      </div>
+      <div class="muted tinyhint">Free editing: move anything anywhere, right-click still draws arrows, Esc cancels placing.</div>
+    </div>
+
     <details class="card rules" id="rulesPanel">
       <summary>Rules</summary>
       <ul>
-        <li><b>Movement:</b> step one tile diagonally onto an empty tile, or hop diagonally over an adjacent piece onto the empty tile beyond. Hopping your own piece is movement only. The bridge tiles link sideways to cross between the two halves. cannon can only move at the bridge or the hatched corner, for alternative cannon movement you can push your cannon with your other piece forward, backward, up, or down, but you cannot push your enemy's cannon</li>
+        <li><b>Movement:</b> step one tile diagonally onto an empty tile, or hop diagonally over an adjacent piece onto the empty tile beyond. Hopping your own piece is movement only. The bridge tiles link sideways to cross between the two halves. cannon can only move at the bridge or the hatched corner, for alternative cannon movement you can push your cannon with your other piece forward, backward, up, or down, but you cannot push your enemy's cannon. If the tile ahead is blocked you can also <b>pull</b> instead: step one tile back along the shared row or column and your cannon follows into your tile, so the cannon never has to stay stuck.</li>
         <li><b>Capture:</b> jump over an adjacent enemy piece in any of the 8 directions and land on the empty tile behind it - the enemy piece is removed. Crew pieces cannot capture cannons. cannon can only capture every one's piece infront of it, it can be your own piece or enemy's piece</li>
         <li><b>Stalemate:</b> 50 turns without a capture is a draw. The counter resets on every capture.</li>
         <li><b>Hatched corner:</b> the hatched tile can only be entered by its owner and gives one mandatory bonus step when you land there - no skipping.</li>
@@ -240,13 +260,134 @@
   </aside>
 </main>
 
-<script src="js/engine.js?v=20261207"></script>
-<script src="js/book.js?v=20261207"></script>
-<script src="js/ai.js?v=20261207"></script>
-<script src="js/elo.js?v=20261207"></script>
-<script src="js/coach.js?v=20261207"></script>
-<script src="js/sound.js?v=20261207"></script>
-<script src="js/ui.js?v=20261207"></script>
-<script src="js/main.js?v=20261207"></script>
+<div id="devBanner" class="dev-banner" style="display:none"></div>
+
+<div id="devPanel" class="devpanel">
+  <div class="dev-card">
+    <div class="dev-head">
+      <span class="dev-title">Dev Panel</span>
+      <button id="devClose" class="icon-btn" title="Close">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+    <div class="dev-tabs">
+      <button data-tab="pieces" class="active">Pieces</button>
+      <button data-tab="maker">Custom piece</button>
+      <button data-tab="sandbox">Sandbox</button>
+      <button data-tab="bvb">Bot vs Bot</button>
+    </div>
+    <div class="dev-body">
+
+      <section id="devTab-pieces" class="dev-tab active">
+        <div class="rowline"><span>Piece</span>
+          <select id="devAddType"></select>
+        </div>
+        <div class="rowline"><span>Side for custom</span>
+          <div class="seg" id="devSideSeg" style="width:160px">
+            <button data-dside="w" class="active">White</button>
+            <button data-dside="b">Black</button>
+          </div>
+        </div>
+        <button id="devPlaceBtn" class="btn primary" style="margin-top:10px">Place on board</button>
+        <div class="card-title gap">Saved custom pieces</div>
+        <div id="devCustomList"></div>
+      </section>
+
+      <section id="devTab-maker" class="dev-tab">
+        <div class="mk-cols">
+          <div class="mk-left">
+            <div class="card-title">Icon designer - drag the shapes into a logo</div>
+            <div id="icCanvas" class="ic-canvas"></div>
+            <div class="ic-palette">
+              <button data-shape="triangle" title="Triangle"><svg viewBox="0 0 100 100"><polygon points="50,8 94,90 6,90"/></svg></button>
+              <button data-shape="square" title="Square"><svg viewBox="0 0 100 100"><rect x="14" y="14" width="72" height="72" rx="8"/></svg></button>
+              <button data-shape="circle" title="Circle"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="42"/></svg></button>
+              <button data-shape="rect" title="Rectangle"><svg viewBox="0 0 100 100"><rect x="2" y="26" width="96" height="48" rx="8"/></svg></button>
+              <button data-shape="hexagon" title="Hexagon"><svg viewBox="0 0 100 100"><polygon points="50,4 92,27 92,73 50,96 8,73 8,27"/></svg></button>
+            </div>
+            <div class="ic-ctrls">
+              <label>Size <input type="range" id="icSize" min="10" max="100" value="42" disabled></label>
+              <label>Rotate <input type="range" id="icRot" min="0" max="359" value="0" disabled></label>
+              <input type="color" id="icColor" value="#e05656" disabled>
+              <button id="icDel" class="btn btn-sm" disabled>Delete</button>
+              <button id="icClear" class="btn btn-sm">Clear all</button>
+            </div>
+            <div class="card-title gap">Preview</div>
+            <div class="mk-preview">
+              <span class="mk-chip w"><span id="mkPreviewW" class="cu-icon"></span></span>
+              <span class="mk-chip b"><span id="mkPreviewB" class="cu-icon"></span></span>
+            </div>
+          </div>
+          <div class="mk-right">
+            <div class="rowline"><span>Name</span>
+              <input id="mkName" maxlength="18" placeholder="Ninja" style="width:150px">
+            </div>
+            <div class="card-title">Behaviour code</div>
+            <textarea id="mkCode" rows="12" spellcheck="false"></textarea>
+            <div id="mkErrors" class="mk-errors"></div>
+            <div class="card-title gap">Skill animation (click to set the global anim)</div>
+            <div id="mkAnims" class="mk-anims">
+              <button data-anim="sparkle">sparkle</button><button data-anim="flash">flash</button>
+              <button data-anim="pulse">pulse</button><button data-anim="shake">shake</button>
+              <button data-anim="spin">spin</button><button data-anim="bounce">bounce</button>
+              <button data-anim="glow">glow</button><button data-anim="burst">burst</button>
+            </div>
+            <div class="btnrow" style="margin-top:10px">
+              <button id="mkExample" class="btn">Example</button>
+              <button id="mkSave" class="btn primary">Save piece</button>
+            </div>
+            <div id="mkStatus" class="mk-status"></div>
+            <details class="mk-help">
+              <summary>Syntax help</summary>
+              <pre>name Ninja
+anim pulse
+
+move step diag 1     # step | hop | slide
+capture all          # diag | orth | all | none
+move slide orth 3
+
+skill Blink { cooldown 4, anim burst, effect blink 2 }
+skill Guard { cooldown 6, timer 8, anim glow, effect shield }</pre>
+              <p>dirs: <b>diag</b> / <b>orth</b> / <b>all</b>. effects: <b>blink</b> range, <b>dash</b> n, <b>snipe</b> range, <b>shield</b> (timer = seconds). cooldown counts turns.</p>
+            </details>
+          </div>
+        </div>
+      </section>
+
+      <section id="devTab-sandbox" class="dev-tab">
+        <p class="muted">Sandbox melts the rules: move any piece of either side, legally or not, add and delete pieces, switch off the draw limit or the whole game-over check. The toggles appear in the sidebar while the sandbox is on.</p>
+        <button id="devSandboxBtn" class="btn primary">Enter sandbox</button>
+      </section>
+
+      <section id="devTab-bvb" class="dev-tab">
+        <div class="rowline"><span>White Elo</span>
+          <input id="bvbW" type="number" min="100" max="1000" value="400" style="width:110px">
+        </div>
+        <div class="rowline"><span>Black Elo</span>
+          <input id="bvbB" type="number" min="100" max="1000" value="400" style="width:110px">
+        </div>
+        <div class="btnrow" style="margin-top:10px">
+          <button id="bvbStart" class="btn primary">Start</button>
+          <button id="bvbStop" class="btn">Stop</button>
+          <button id="bvbRestart" class="btn">Restart</button>
+          <button id="bvbUndo" class="btn">Undo</button>
+        </div>
+        <div id="bvbStatus" class="muted tinyhint">Not in bot vs bot mode - press Start.</div>
+      </section>
+
+    </div>
+  </div>
+</div>
+
+<script src="js/engine.js?v=20261208"></script>
+<script src="js/book.js?v=20261208"></script>
+<script src="js/ai.js?v=20261208"></script>
+<script src="js/elo.js?v=20261208"></script>
+<script src="js/coach.js?v=20261208"></script>
+<script src="js/sound.js?v=20261208"></script>
+<script src="js/custom.js?v=20261208"></script>
+<script src="js/ui.js?v=20261208"></script>
+<script src="js/main.js?v=20261208"></script>
+<script src="js/dev.js?v=20261208"></script>
 </body>
 </html>
