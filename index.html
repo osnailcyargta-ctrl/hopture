@@ -10,7 +10,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@600;700;800&family=Noto+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="css/style.css" />
+<link rel="stylesheet" href="css/style.css?v=20261207" />
 </head>
 <body>
 
@@ -229,28 +229,24 @@
     <details class="card rules" id="rulesPanel">
       <summary>Rules</summary>
       <ul>
-        <li><b>Movement:</b> move one of your pieces. Step one tile diagonally onto an empty tile, or hop diagonally over an adjacent piece onto the empty tile beyond. Hopping your own piece is movement only. The middle bridge tiles link sideways so pieces can cross between the two halves.</li>
-        <li><b>Cannon movement:</b> cannon cannot move normally. Cannon only moves at hatched tile or bridge; beside that cannon can be pushed horizontally and vertically for primary movement for cannon. The pushing piece advances into the tile the cannon left. On the bridge and on a hatched tile the cannon moves like a crew piece. Landing the cannon on its own hatched corner - by push or by its own step - gives the cannon a BONUS MOVE in that same turn: the same fixed bonus step every piece gets (White straight left or down, Black straight right or up), so the turn is simply two moves.</li>
-        <li><b>Hop capture:</b> jump over an adjacent enemy piece in any of the 8 directions and land on the empty tile behind it - the enemy piece is removed. Crew pieces cannot capture cannons. A cannon that is allowed to move captures the same way, and it can capture other cannons.</li>
-        <li><b>Long hop (alternative movement):</b> instead of the normal hop, a piece may make ONE single hop along a straight diagonal line over TWO enemy pieces, landing on the empty tile directly behind the second one. It is one hop, not two hops in a row, and nothing is captured - the two enemy pieces are only jumped over. A cannon that is allowed to move can use it too.</li>
-        <li><b>Cannon fire:</b> each cannon can fire once per game, straight ahead only - white fires to the right, black fires to the left. To fire, drag the cannon and drop it on the exact tile where the target piece stands - dropping it anywhere else (backward, upward, a short drag, or back on itself) never fires. The first piece in its path is hit, even your own (it counts in your kill counter), and the shot also destroys cannons. After firing, the cannon stays where it stands and cannot fire again.</li>
-        <li><b>Stalemate:</b> 50 turns without a capture is a draw. The counter runs from the start and resets on every capture.</li>
-        <li><b>Special corners:</b> the hatched tiles can only be entered by their owner and give one mandatory bonus step when you land there - no skipping.</li>
-        <li><b>Win:</b> capture all 4 enemy crew pieces. Cannons never count toward the win.</li>
-        <li><b>Board extras:</b> right-click drag on the board draws an arrow; plain right-click clears them.</li>
+        <li><b>Movement:</b> step one tile diagonally onto an empty tile, or hop diagonally over an adjacent piece onto the empty tile beyond. Hopping your own piece is movement only. The bridge tiles link sideways to cross between the two halves. cannon can only move at the bridge or the hatched corner, for alternative cannon movement you can push your cannon with your other piece forward, backward, up, or down, but you cannot push your enemy's cannon</li>
+        <li><b>Capture:</b> jump over an adjacent enemy piece in any of the 8 directions and land on the empty tile behind it - the enemy piece is removed. Crew pieces cannot capture cannons. cannon can only capture every one's piece infront of it, it can be your own piece or enemy's piece</li>
+        <li><b>Stalemate:</b> 50 turns without a capture is a draw. The counter resets on every capture.</li>
+        <li><b>Hatched corner:</b> the hatched tile can only be entered by its owner and gives one mandatory bonus step when you land there - no skipping.</li>
+        <li><b>Win:</b> capture all 4 enemy crew pieces. Cannons never count.</li>
       </ul>
     </details>
 
   </aside>
 </main>
 
-<script src="js/engine.js"></script>
-<script src="js/book.js"></script>
-<script src="js/ai.js"></script>
-<script src="js/elo.js"></script>
-<script src="js/coach.js"></script>
-<script src="js/sound.js"></script>
-<script src="js/ui.js"></script>
-<script src="js/main.js"></script>
+<script src="js/engine.js?v=20261207"></script>
+<script src="js/book.js?v=20261207"></script>
+<script src="js/ai.js?v=20261207"></script>
+<script src="js/elo.js?v=20261207"></script>
+<script src="js/coach.js?v=20261207"></script>
+<script src="js/sound.js?v=20261207"></script>
+<script src="js/ui.js?v=20261207"></script>
+<script src="js/main.js?v=20261207"></script>
 </body>
 </html>

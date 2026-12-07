@@ -50,8 +50,7 @@ window.HoptureCoach = (function () {
     win: ["Menang! Gokil."],
     lose: ["Kalah. Gapapa, cek review terus coba lagi."],
     draw: ["Seri. Mayan lah."],
-    undo: ["Oke mundur, coba yang lain."],
-    pending: ["Lu di tile spesial, bonus step wajib. Langsung jalanin bonus step-nya."]
+    undo: ["Oke mundur, coba yang lain."]
   };
 
   const L_ARKA = {
@@ -74,8 +73,7 @@ window.HoptureCoach = (function () {
     win: ["GG! Lu menang, mantap banget.", "Menang! Review-nya ada di bawah."],
     lose: ["Kalah kali ini. Cek review di bawah buat belajar.", "GG, lawan kali ini lebih kuat. Coba lagi?"],
     draw: ["Seri. Lumayan lah.", "Seri, gak ada yang bisa maksa."],
-    undo: ["Oke, kita mundur satu langkah. Coba yang lain.", "Undo dulu, pikir lagi ya."],
-    pending: ["Lu di tile spesial. Bonus step-nya wajib, langsung jalanin sekarang!", "Mendarat di tile spesial. Bonus step wajib - jalanin langsung, gak bisa dilewatin."]
+    undo: ["Oke, kita mundur satu langkah. Coba yang lain.", "Undo dulu, pikir lagi ya."]
   };
 
   const L_VEGA = {
@@ -98,8 +96,7 @@ window.HoptureCoach = (function () {
     win: ["Menang bersih."],
     lose: ["Kalah. Review di bawah."],
     draw: ["Seri."],
-    undo: ["Mundur."],
-    pending: ["Bonus step wajib. Jalanin sekarang."]
+    undo: ["Mundur."]
   };
 
   const L_ARCH = {
@@ -122,8 +119,7 @@ window.HoptureCoach = (function () {
     win: ["VICTORY CONFIRMED."],
     lose: ["DEFEAT. ANALYZE IT."],
     draw: ["DRAW."],
-    undo: ["REWIND."],
-    pending: ["BONUS STEP MANDATORY."]
+    undo: ["REWIND."]
   };
 
   const COACHES = [
@@ -176,12 +172,16 @@ window.HoptureCoach = (function () {
     humanLine = (state.winner || !info || !info.symbol) ? "" : pick(L[info.symbol]);
     if (state.winner) { msg = coachPick(null, false, false, state, side); return; }
     if (matched && cur.morse) { msg = "AS PREDICTED."; return; }
-    const next = state.pending ? pick(L.pending) : coachPick(null, false, false, state, side);
-    msg = [humanLine, next].filter(Boolean).join(" ");
+    msg = humanLine || coachPick(null, false, false, state, side);
   }
 
+  // Comment on the bot's move. aiCaptured is true only when the bot really
+  // ate one of the PLAYER's pieces - a bot cannon shooting its own body is
+  // the bot's own business, not the player's loss.
   function afterAI(state, side, m) {
-    const line = coachPick(null, false, !!m.cap, state, side);
+    const aiCaptured = !!(m.cap && m.capColor &&
+                          E.pieceCol(m.capColor) === side);
+    const line = coachPick(null, false, aiCaptured, state, side);
     msg = state.winner ? line : [humanLine, line].filter(Boolean).join(" ");
     humanLine = "";
   }

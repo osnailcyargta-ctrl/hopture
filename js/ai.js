@@ -98,8 +98,13 @@ window.HoptureAI = (function () {
 
   function chooseAIMove(s, level, aiColor, override) {
     const cfg = { ...(E.LEVELS[level] || E.LEVELS.medium), ...(override || {}) };
-    const moves = shuffle(E.genMoves(s, aiColor));
+    let moves = shuffle(E.genMoves(s, aiColor));
     if (moves.length === 0) return null;
+    // Never fire at own bodies while any other move exists - shooting your
+    // own crew or cannon is suicide, not a stall reset.
+    const safe = moves.filter(m => !(m.type === 'shot' &&
+      E.pieceCol(s.board[m.cap[0]][m.cap[1]]) === aiColor));
+    if (safe.length) moves = safe;
     if (moves.length === 1) return moves[0];
     if (cfg.randomChance && Math.random() < cfg.randomChance) return moves[0];
 
@@ -170,10 +175,38 @@ window.HoptureAI = (function () {
     const isBest = loss === 0;
     const second = scored.length > 1 ? scored[1].score : null;
 
-    // Does the move hang one of your pieces (a sacrifice)?
-    const after = E.normalize(E.applyMove(s, played));
-    const oppCanTake = E.genMoves(after, E.opp(color))
-      .some(x => x.cap && after.board[x.cap[0]][x.cap[1]] === color);
+    // Does the move hang one of your pieces - and can it be defended? If
+    // EVERY capture the opponent can make is answered by one of our
+    // captures, it is just an even trade (all pieces are worth the same):
+    // a guarded hang is never a blunder, at most an inaccuracy.
+    let after = E.normalize(E.applyMove(s, played));
+    let oppTakes = [];
+    if (after.pending) {
+      // the move landed on the own hatched corner: the forced bonus step
+      // finishes the turn - judge the hang after the worst bonus option.
+      let worstTakes = null, worstState = null;
+      for (const bm of E.genMoves(after, color)) {
+        const st = E.normalize(E.applyMove(after, bm));
+        const takes = E.genMoves(st, E.opp(color))
+          .filter(x => x.cap && st.board[x.cap[0]][x.cap[1]] === color);
+        if (!worstTakes || takes.length > worstTakes.length) {
+          worstTakes = takes; worstState = st;
+        }
+      }
+      if (worstState) after = worstState;
+      oppTakes = worstTakes || [];
+    } else {
+      oppTakes = E.genMoves(after, E.opp(color))
+        .filter(x => x.cap && after.board[x.cap[0]][x.cap[1]] === color);
+    }
+    let guarded = false;
+    if (oppTakes.length) {
+      guarded = true;
+      for (const oc of oppTakes) {
+        const s2 = E.normalize(E.applyMove(after, oc));
+        if (!E.genMoves(s2, color).some(y => y.cap)) { guarded = false; break; }
+      }
+    }
 
     // Real opening book: a move is "book" only when the position is a known
     // theory position AND the played move is one of its theory lines. Play a
@@ -184,11 +217,15 @@ window.HoptureAI = (function () {
 
     let symbol = null;
     if (inBook) symbol = 'book';
-    else if (isBest && oppCanTake && playedScore >= evaluate(s, color) - 50) symbol = '!!';
+    else if (isBest && oppTakes.length && !guarded &&
+             playedScore >= evaluate(s, color) - 50) symbol = '!!';
     else if (isBest && second !== null && best.score - second >= 60) symbol = '!';
-    else if (loss >= 160) symbol = '??';
-    else if (loss >= 90) symbol = '?';
-    else if (loss >= 50) symbol = '?!';
+    else if (guarded) {
+      if (loss >= 240) symbol = '?';          // guarded but still a real mistake
+      else if (loss >= 50) symbol = '?!';     // a trade the engine dislikes
+    } else if (loss >= 130) symbol = '??';    // truly hanging, no recapture
+    else if (loss >= 80) symbol = '?';
+    else if (loss >= 45) symbol = '?!';
 
     const acc = Math.round(Math.max(0, Math.min(100, 100 - loss / 3)));
     return { symbol, loss, acc };
