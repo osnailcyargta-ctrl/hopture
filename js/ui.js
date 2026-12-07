@@ -29,7 +29,22 @@ window.HoptureUI = (function () {
   let els = null;
   let confettiFor = null;
 
-  function init(refs) { els = refs; }
+  function init(refs) {
+    els = refs;
+    initArrows();
+  }
+
+  // 'w' / 'b' string or a cannon object -> css class fragment
+  function colorClassOf(v) {
+    return E.isCannon(v) ? "cannon " + v.col : (v || "b");
+  }
+
+  // pixel centre + tile size inside the board (fx layer shares this space)
+  function tilePx(r, c) {
+    const rect = els.board.getBoundingClientRect();
+    const w = rect.width / COLS, h = rect.height / ROWS;
+    return { x: (c + 0.5) * w, y: (r + 0.5) * h, w, h };
+  }
 
   function latestBadge(state) {
     if (!state.coach.length) return null;
@@ -153,7 +168,9 @@ window.HoptureUI = (function () {
         continue;
       }
       const el = document.createElement('div');
-      el.className = (m.cap ? 'ring' : 'dot') + (m.type === 'bonus' ? ' bonus' : '');
+      el.className = (m.cap ? 'ring' : 'dot')
+        + (m.type === 'bonus' ? ' bonus' : '')
+        + (m.type === 'cleap' ? ' leap' : '');
       el.style.width = `calc(100%/${COLS})`;
       el.style.height = `calc(100%/${ROWS})`;
       setPos(el, m.to[0], m.to[1]);
@@ -217,12 +234,17 @@ window.HoptureUI = (function () {
       if (m.type === 'push') {
         animateMove({ from: m.from, to: m.to });   // pusher steps into the old tile
         animateCannon(m.cannon);                   // cannon slides one tile ahead
+        spawnPushFx(m);                            // dust kicked up behind it
       } else if (m.type === 'shot') {
-        spawnShotFx(m);
+        spawnShotFx(m);                            // tracer + explosion + shake
         spawnCaptureFx(m);
+      } else if (m.type === 'cleap') {
+        animateMove(m);
+        spawnLeapFx(m);
       } else {
         animateMove(m);
         if (m.cap) spawnCaptureFx(m);
+        if (m.bonus || m.type === 'bonus') spawnBonusFx(m);
         spawnSparkle(state, m);
       }
     }
@@ -260,8 +282,12 @@ window.HoptureUI = (function () {
     setTimeout(() => wrap.classList.remove('sliding'), 460);
   }
 
-  // muzzle flash + grey shock ring at the cannon when it fires
+  // cannon fire: muzzle flash -> tracer beam -> impact (explosion, debris,
+  // smoke, board shake, white flash) at the target tile
   function spawnShotFx(m) {
+    const a = tilePx(m.from[0], m.from[1]);
+    const b = tilePx(m.cap[0], m.cap[1]);
+
     const flash = document.createElement('div');
     flash.className = 'muzzle';
     flash.style.width = `calc(100%/${COLS})`;
@@ -277,19 +303,198 @@ window.HoptureUI = (function () {
     setPos(boom, m.from[0], m.from[1]);
     els.fx.appendChild(boom);
     setTimeout(() => boom.remove(), 650);
+
+    // tracer beam from the muzzle to the target
+    const dx = b.x - a.x, dy = b.y - a.y;
+    const len = Math.hypot(dx, dy), ang = Math.atan2(dy, dx);
+    const tr = document.createElement('div');
+    tr.className = 'tracer';
+    tr.style.left = a.x + 'px';
+    tr.style.top = (a.y - 4) + 'px';
+    tr.style.width = len + 'px';
+    els.fx.appendChild(tr);
+    tr.animate([
+      { transform: `rotate(${ang}rad) scaleX(0)`, opacity: 1 },
+      { transform: `rotate(${ang}rad) scaleX(1)`, opacity: 1, offset: 0.42 },
+      { transform: `rotate(${ang}rad) scaleX(1)`, opacity: 0 }
+    ], { duration: 430, easing: 'ease-out' }).onfinish = () => tr.remove();
+
+    setTimeout(() => spawnImpact(m.cap), 120);
   }
 
-  // captured piece: ghost that pops & fades, plus an expanding red ring
+  // explosion at the hit tile: flash, shock ring, debris, smoke, shake
+  function spawnImpact(tc) {
+    const [r, c] = tc;
+    const { x, y, w } = tilePx(r, c);
+
+    const fl = document.createElement('div');
+    fl.className = 'impact-flash';
+    const fs = w * 2.4;
+    fl.style.width = fl.style.height = fs + 'px';
+    fl.style.left = (x - fs / 2) + 'px';
+    fl.style.top = (y - fs / 2) + 'px';
+    els.fx.appendChild(fl);
+    fl.animate([
+      { transform: 'scale(.25)', opacity: 1 },
+      { transform: 'scale(1)', opacity: 0 }
+    ], { duration: 380, easing: 'ease-out' }).onfinish = () => fl.remove();
+
+    const rg = document.createElement('div');
+    rg.className = 'impact-ring';
+    const rs = w * 1.05;
+    rg.style.width = rg.style.height = rs + 'px';
+    rg.style.left = (x - rs / 2) + 'px';
+    rg.style.top = (y - rs / 2) + 'px';
+    els.fx.appendChild(rg);
+    rg.animate([
+      { transform: 'scale(.5)', opacity: 1 },
+      { transform: 'scale(2.3)', opacity: 0 }
+    ], { duration: 480, easing: 'cubic-bezier(.15,.6,.4,1)' }).onfinish = () => rg.remove();
+
+    const colors = ['#f7c631', '#e05656', '#fff6d8', '#8a8a84', '#3a3a34', '#c9c8bd'];
+    for (let i = 0; i < 16; i++) {
+      const p = document.createElement('div');
+      p.className = 'debris';
+      const s = 3 + Math.random() * 5;
+      p.style.width = s + 'px';
+      p.style.height = (s * (0.6 + Math.random() * 0.8)) + 'px';
+      p.style.background = colors[(Math.random() * colors.length) | 0];
+      p.style.left = x + 'px';
+      p.style.top = y + 'px';
+      els.fx.appendChild(p);
+      const ang = Math.random() * Math.PI * 2;
+      const dist = 26 + Math.random() * 66;
+      const dx = Math.cos(ang) * dist;
+      const dy = Math.sin(ang) * dist + 20;       // slight gravity
+      p.animate([
+        { transform: 'translate(0,0) rotate(0deg)', opacity: 1 },
+        { transform: `translate(${dx}px,${dy}px) rotate(${(Math.random() - 0.5) * 720}deg)`, opacity: 0 }
+      ], { duration: 480 + Math.random() * 320, easing: 'cubic-bezier(.15,.6,.4,1)' }).onfinish = () => p.remove();
+    }
+
+    for (let i = 0; i < 4; i++) {
+      const s = document.createElement('div');
+      s.className = 'smoke';
+      const ss = w * (0.35 + Math.random() * 0.3);
+      s.style.width = s.style.height = ss + 'px';
+      s.style.left = (x - ss / 2 + (Math.random() - 0.5) * w * 0.5) + 'px';
+      s.style.top = (y - ss / 2 + (Math.random() - 0.5) * w * 0.4) + 'px';
+      els.fx.appendChild(s);
+      s.animate([
+        { transform: 'translate(0,0) scale(.5)', opacity: 0.8 },
+        { transform: `translate(${(Math.random() - 0.5) * 26}px,${-34 - Math.random() * 30}px) scale(1.6)`, opacity: 0 }
+      ], { duration: 700 + Math.random() * 400, easing: 'ease-out' }).onfinish = () => s.remove();
+    }
+
+    const bf = document.createElement('div');
+    bf.className = 'boardflash';
+    els.frame.appendChild(bf);
+    bf.animate([{ opacity: 0.4 }, { opacity: 0 }], { duration: 230, easing: 'ease-out' }).onfinish = () => bf.remove();
+
+    els.frame.classList.add('shake');
+    setTimeout(() => els.frame.classList.remove('shake'), 380);
+  }
+
+  // dust kicked up behind the cannon when it is shoved
+  function spawnPushFx(m) {
+    const { x, y, w, h } = tilePx(m.cannon.from[0], m.cannon.from[1]);
+    const dr = Math.sign(m.cannon.to[0] - m.cannon.from[0]);
+    const dc = Math.sign(m.cannon.to[1] - m.cannon.from[1]);
+    for (let i = 0; i < 6; i++) {
+      const d = document.createElement('div');
+      d.className = 'dust';
+      const s = w * (0.22 + Math.random() * 0.3);
+      d.style.width = d.style.height = s + 'px';
+      d.style.left = (x - s / 2) + 'px';
+      d.style.top = (y - s / 2) + 'px';
+      els.fx.appendChild(d);
+      const dx = -dc * w * (0.5 + Math.random() * 0.8) + (Math.random() - 0.5) * 12;
+      const dy = -dr * h * (0.5 + Math.random() * 0.8) + (Math.random() - 0.5) * 12;
+      d.animate([
+        { transform: 'translate(0,0) scale(.55)', opacity: 0.85 },
+        { transform: `translate(${dx}px,${dy}px) scale(1.5)`, opacity: 0 }
+      ], { duration: 420 + Math.random() * 240, easing: 'ease-out' }).onfinish = () => d.remove();
+    }
+  }
+
+  // golden sparkle burst for the mandatory bonus step
+  function spawnBonusFx(m) {
+    const spots = [m.to];
+    if (m.bonus) spots.push(m.bonus.to);
+    for (const [r, c] of spots) {
+      const { x, y, w } = tilePx(r, c);
+      const ring = document.createElement('div');
+      ring.className = 'spark';
+      ring.style.width = `calc(100%/${COLS})`;
+      ring.style.height = `calc(100%/${ROWS})`;
+      setPos(ring, r, c);
+      els.fx.appendChild(ring);
+      setTimeout(() => ring.remove(), 1000);
+      for (let i = 0; i < 7; i++) {
+        const p = document.createElement('div');
+        p.className = 'spark2';
+        const s = 4 + Math.random() * 5;
+        p.style.width = p.style.height = s + 'px';
+        p.style.left = (x - s / 2) + 'px';
+        p.style.top = (y - s / 2) + 'px';
+        els.fx.appendChild(p);
+        p.animate([
+          { transform: `translate(0,0) scale(.6)`, opacity: 1 },
+          { transform: `translate(${(Math.random() - 0.5) * 46}px,${-18 - Math.random() * 40}px) scale(1.1)`, opacity: 0 }
+        ], { duration: 520 + Math.random() * 300, easing: 'ease-out' }).onfinish = () => p.remove();
+      }
+    }
+  }
+
+  // violet burst for the cannon's special L-leap
+  function spawnLeapFx(m) {
+    const [r, c] = m.to;
+    const { x, y, w } = tilePx(r, c);
+    const ring = document.createElement('div');
+    ring.className = 'ring leap';
+    ring.style.width = `calc(100%/${COLS})`;
+    ring.style.height = `calc(100%/${ROWS})`;
+    setPos(ring, r, c);
+    els.fx.appendChild(ring);
+    setTimeout(() => ring.remove(), 600);
+    for (let i = 0; i < 8; i++) {
+      const p = document.createElement('div');
+      p.className = 'spark2 vio';
+      const s = 4 + Math.random() * 4;
+      p.style.width = p.style.height = s + 'px';
+      p.style.left = (x - s / 2) + 'px';
+      p.style.top = (y - s / 2) + 'px';
+      els.fx.appendChild(p);
+      const ang = Math.random() * Math.PI * 2;
+      const dist = 20 + Math.random() * 40;
+      p.animate([
+        { transform: 'translate(0,0) scale(.7)', opacity: 1 },
+        { transform: `translate(${Math.cos(ang) * dist}px,${Math.sin(ang) * dist}px) scale(1.1)`, opacity: 0 }
+      ], { duration: 440 + Math.random() * 200, easing: 'ease-out' }).onfinish = () => p.remove();
+    }
+  }
+
+  // captured piece: ghost that pops & fades (white-hot + charred when shot),
+  // plus an expanding red ring
   function spawnCaptureFx(m) {
     const [r, c] = m.cap;
     const ghost = document.createElement('div');
-    ghost.className = 'piece captured ' + (m.capColor || 'b');
+    ghost.className = 'piece captured ' + colorClassOf(m.capColor)
+      + (m.type === 'shot' ? ' shotkill' : '');
     ghost.style.width = `calc(100%/${COLS})`;
     ghost.style.height = `calc(100%/${ROWS})`;
     setPos(ghost, r, c);
-    ghost.appendChild(Object.assign(document.createElement('div'), { className: 'piece-body' }));
+    const gb = document.createElement('div');
+    gb.className = 'piece-body';
+    if (E.isCannon(m.capColor)) {
+      const ic = document.createElement('div');
+      ic.className = 'cn-icon';
+      ic.innerHTML = CANNON_SVG;
+      gb.appendChild(ic);
+    }
+    ghost.appendChild(gb);
     els.pieces.appendChild(ghost);
-    setTimeout(() => ghost.remove(), 400);
+    setTimeout(() => ghost.remove(), 600);
 
     const pop = document.createElement('div');
     pop.className = 'pop';
@@ -388,6 +593,24 @@ window.HoptureUI = (function () {
     renderPlayers(state, ctx);
     renderMoveList(ctx.moveLog);
 
+    // rating card
+    if (ctx.elo) {
+      els.eloRating.textContent = ctx.elo.rating;
+      els.eloRecord.textContent = `${ctx.elo.wins}W ${ctx.elo.losses}L ${ctx.elo.draws}D`;
+      els.eloPeak.textContent = ctx.elo.peak;
+    }
+
+    // coach picker (coach mode only)
+    els.coachPickCard.style.display = cfg.mode === 'coach' ? '' : 'none';
+    if (cfg.mode === 'coach') {
+      els.coachBtns.forEach(b => {
+        const c = window.HoptureCoach.COACHES.find(x => x.id === b.dataset.coach);
+        const eloEl = b.querySelector('.cp-elo');
+        if (eloEl && c) eloEl.textContent = c.elo;
+        b.classList.toggle('active', b.dataset.coach === cfg.coachId);
+      });
+    }
+
     // coach (chat card sits right of the bot player card)
     els.coachCard.style.display = cfg.mode === 'coach' ? 'flex' : 'none';
     els.coachLogCard.style.display = cfg.mode === 'coach' ? '' : 'none';
@@ -401,14 +624,33 @@ window.HoptureUI = (function () {
     const cfg = ctx.cfg;
     const bottomSide = cfg.mode === 'hotseat' ? 'w' : cfg.side;
     const topSide = E.opp(bottomSide);
+    const coach = window.HoptureCoach.getCoach();
 
     const nameFor = side => {
       if (cfg.mode === 'hotseat') return side === 'w' ? 'White' : 'Black';
-      return side === cfg.side ? 'You' : (cfg.mode === 'coach' ? 'Arka' : 'Hopture Bot');
+      return side === cfg.side ? 'You' : (cfg.mode === 'coach' ? coach.name : 'Hopture Bot');
     };
 
-    // in coach mode the top opponent is Arka: swap the logo for his CSS avatar
+    // in coach mode the top opponent is the coach: swap the logo for his CSS avatar
     els.cardTop.classList.toggle('arka-side', cfg.mode === 'coach');
+    const topArk = els.cardTop.querySelector('.arka');
+    const coachArk = els.coachCard.querySelector('.arka');
+    if (cfg.mode === 'coach') {
+      const avCls = 'arka' + (coach.avatar ? ' ' + coach.avatar : '');
+      if (topArk) topArk.className = avCls;
+      if (coachArk) coachArk.className = avCls;
+      els.coachName.textContent = coach.name;
+      els.coachElo.textContent = coach.elo;
+      els.coachText.classList.toggle('morse', !!coach.morse);
+    } else {
+      if (topArk) topArk.className = 'arka';
+      if (coachArk) coachArk.className = 'arka';
+      els.coachText.classList.remove('morse');
+    }
+
+    // Elo pills: player below, opponent above (hidden in hotseat)
+    els.bottomElo.textContent = cfg.mode !== 'hotseat' && ctx.elo ? ctx.elo.rating : '';
+    els.topElo.textContent = cfg.mode !== 'hotseat' ? (ctx.botElo != null ? ctx.botElo : '') : '';
 
     setPlayer(els.topName, els.topChips, els.topMat, state, topSide, nameFor(topSide));
     setPlayer(els.bottomName, els.bottomChips, els.bottomMat, state, bottomSide, nameFor(bottomSide));
@@ -418,19 +660,20 @@ window.HoptureUI = (function () {
 
   function setPlayer(nameEl, chipsEl, matEl, state, side, name) {
     nameEl.textContent = name;
-    // chips of the enemy pieces this side captured
-    const captured = state.lost[E.opp(side)];
+    // this side's kill counter: every piece it killed, enemy or its own
+    const kills = (state.kills && state.kills[side]) || [];
     chipsEl.innerHTML = '';
-    if (captured === 0) {
+    if (kills.length === 0) {
       chipsEl.textContent = '-';
     } else {
-      for (let i = 0; i < captured; i++) {
+      for (const victim of kills) {
         const chip = document.createElement('span');
-        chip.className = 'chip ' + E.opp(side);
+        chip.className = 'chip ' + victim;
         chipsEl.appendChild(chip);
       }
     }
-    const diff = captured - state.lost[side];
+    const theirs = (state.kills && state.kills[E.opp(side)]) || [];
+    const diff = kills.length - theirs.length;
     matEl.textContent = diff > 0 ? `+${diff}` : '';
   }
 
@@ -496,7 +739,7 @@ window.HoptureUI = (function () {
     if (state.winner === 'draw') {
       card.classList.add('draw');
       els.endTitle.textContent = 'Draw';
-      els.endText.innerHTML = `<p class="note">${state.note || 'Draw.'}</p>`;
+      els.endText.innerHTML = `<p class="note">${state.note || 'Draw.'}</p>` + eloLineHTML(ctx);
       els.endUndo.style.display = 'none';
     } else {
       const won = ctx.cfg.mode === 'hotseat' ? true : state.winner === ctx.cfg.side;
@@ -505,12 +748,19 @@ window.HoptureUI = (function () {
         ? (state.winner === 'w' ? 'White wins' : 'Black wins')
         : (won ? 'Victory' : 'Defeat');
       const loser = E.opp(state.winner) === 'w' ? 'White' : 'Black';
-      els.endText.innerHTML = `<p class="note">All ${loser} pieces are eliminated.</p>` +
+      els.endText.innerHTML = `<p class="note">All ${loser} pieces are eliminated.</p>` + eloLineHTML(ctx) +
         (ctx.cfg.mode === 'coach' ? reviewHTML(state, ctx.cfg) : '');
       els.endUndo.style.display =
         (!won && ctx.cfg.mode !== 'hotseat' && ctx.historyLen > 0) ? '' : 'none';
     }
     if (ctx.showConfetti) confetti(els.frame, ctx.gameId);
+  }
+
+  function eloLineHTML(ctx) {
+    if (!ctx.eloResult) return '';
+    const d = ctx.eloResult.delta;
+    const cls = d >= 0 ? 'up' : 'down';
+    return `<p class="note">Elo ${ctx.eloResult.rating} <b class="delta ${cls}">${d >= 0 ? '+' : ''}${d}</b></p>`;
   }
 
   function reviewHTML(state, cfg) {
@@ -526,6 +776,54 @@ window.HoptureUI = (function () {
     return `<p class="note">Your accuracy: <b>${acc}%</b></p><table class="review">${rows}</table>`;
   }
 
+  /* ---------------- right-click draw arrows (chess.com style) ---------------- */
+
+  let arrowGroup = null;
+  let previewLine = null;
+
+  function initArrows() {
+    arrowGroup = document.getElementById('arrowGroup');
+  }
+
+  function makeArrowLine(from, to) {
+    const x1 = from[1] + 0.5, y1 = from[0] + 0.5;
+    const x2 = to[1] + 0.5, y2 = to[0] + 0.5;
+    const dx = x2 - x1, dy = y2 - y1;
+    const len = Math.hypot(dx, dy) || 1;
+    const ux = dx / len, uy = dy / len;
+    const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+    line.setAttribute('x1', x1);
+    line.setAttribute('y1', y1);
+    line.setAttribute('x2', x2 - ux * 0.34);
+    line.setAttribute('y2', y2 - uy * 0.34);
+    line.setAttribute('marker-end', 'url(#ah)');
+    return line;
+  }
+
+  function addArrow(from, to) {
+    if (!arrowGroup) return;
+    while (arrowGroup.children.length >= 12) arrowGroup.removeChild(arrowGroup.firstChild);
+    arrowGroup.appendChild(makeArrowLine(from, to));
+  }
+
+  function previewArrow(from, to) {
+    if (!arrowGroup) return;
+    if (previewLine) previewLine.remove();
+    previewLine = makeArrowLine(from, to);
+    previewLine.setAttribute('opacity', '0.45');
+    arrowGroup.appendChild(previewLine);
+  }
+
+  function commitArrow(from, to) {
+    if (previewLine) { previewLine.remove(); previewLine = null; }
+    addArrow(from, to);
+  }
+
+  function clearArrows() {
+    if (previewLine) { previewLine.remove(); previewLine = null; }
+    if (arrowGroup) arrowGroup.innerHTML = '';
+  }
+
   /* ---------------- master render ---------------- */
 
   function render(state, ctx) {
@@ -536,5 +834,8 @@ window.HoptureUI = (function () {
     els.status.textContent = ctx.status || '';
   }
 
-  return { init, render, tileFromPoint, placeTile: setPos, SYM, SYM_ORDER };
+  return {
+    init, render, tileFromPoint, placeTile: setPos, SYM, SYM_ORDER,
+    addArrow, previewArrow, commitArrow, clearArrows
+  };
 })();

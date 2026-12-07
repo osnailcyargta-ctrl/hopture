@@ -10,12 +10,13 @@
   const Coach = window.HoptureCoach;
   const Sfx = window.HoptureSound;
   const UI = window.HoptureUI;
+  const Elo = window.HoptureElo;
 
   const $ = id => document.getElementById(id);
 
   const boardEl = $('board');
 
-  let cfg = { mode: 'bot', side: 'w', level: 'medium' };
+  let cfg = { mode: 'bot', side: 'w', level: 'medium', coachId: 'arka' };
   let state = null;
   let history = [];            // { snap, logLen } snapshots for undo
   let moveLog = [];            // [{ side, text }]
@@ -23,6 +24,8 @@
   let aiThinking = false;
   let gameId = 0;
   let endSoundFor = -1;
+  let eloFor = -1;             // gameId the Elo result was applied for
+  let eloResult = null;        // { delta, rating } shown in the end overlay
 
   /* ---------------- element refs ---------------- */
 
@@ -61,6 +64,15 @@
     navSoundBtn: $('navSoundBtn'),
     status: $('status'),
     difficulty: $('difficulty'),
+    coachName: $('coachName'),
+    coachElo: $('coachElo'),
+    topElo: $('topElo'),
+    bottomElo: $('bottomElo'),
+    coachPickCard: $('coachPickCard'),
+    coachBtns: document.querySelectorAll('[data-coach]'),
+    eloRating: $('eloRating'),
+    eloRecord: $('eloRecord'),
+    eloPeak: $('eloPeak'),
     modeBtns: document.querySelectorAll('[data-mode]'),
     sideBtns: document.querySelectorAll('[data-side]')
   };
@@ -69,8 +81,17 @@
 
   /* ---------------- helpers ---------------- */
 
-  // In coach mode the bot opponent is Coach Arka.
-  const botName = () => (cfg.mode === 'coach' ? 'Arka' : 'Hopture Bot');
+  // In coach mode the bot opponent is the selected coach.
+  const botName = () => (cfg.mode === 'coach' ? Coach.getCoach().name : 'Hopture Bot');
+
+  // Opponent Elo for rated games (bots and coaches have fixed Elo values).
+  const BOT_ELO = { easy: 800, medium: 1200, hard: 1600 };
+  function botElo() {
+    if (cfg.mode === 'hotseat') return null;
+    return cfg.mode === 'coach' ? Coach.getCoach().elo : (BOT_ELO[cfg.level] || 1200);
+  }
+  function aiLevel() { return cfg.mode === 'coach' ? Coach.getCoach().level : cfg.level; }
+  function aiCustom() { return cfg.mode === 'coach' ? Coach.getCoach().custom : null; }
 
   function isHumanTurn() {
     return cfg.mode === 'hotseat' || state.turn === cfg.side;
@@ -104,6 +125,7 @@
     }
     let t = E.tileCode(m.from[0], m.from[1]) + ' -> ' + E.tileCode(m.to[0], m.to[1]);
     if (m.cap) t += ' x';
+    if (m.type === 'cleap') t += ' leap';
     if (m.bonus) t += ' -> ' + E.tileCode(m.bonus.to[0], m.bonus.to[1]);
     return t;
   }
@@ -117,7 +139,7 @@
     if (m.type === 'push') { Sfx.sfx('push'); return; }
     if (m.cap) Sfx.sfx('capture');
     else if (m.type === 'bonus' || m.bonus) Sfx.sfx('bonus');
-    else if (m.type === 'hop' || m.type === 'cmove') Sfx.sfx('hop');
+    else if (m.type === 'hop' || m.type === 'cleap' || m.type === 'cmove') Sfx.sfx('hop');
     else Sfx.sfx('move');
   }
 
@@ -134,7 +156,7 @@
       msg = 'Bonus step is mandatory - pick a glowing green tile.';
     } else if (selected && isOwn(pieceAt(selected[0], selected[1]), state.turn) &&
                E.isCannon(pieceAt(selected[0], selected[1]))) {
-      msg = 'Cannon selected - red ring = its shot (fires ahead once), dots = its move. A cannon only moves by itself on the bridge or a hatched tile.';
+      msg = 'Cannon selected - drag it onto the red-ring target to fire (ahead, once). Dots = where it can move: it only moves by itself on the bridge or a hatched tile.';
     } else if (aiThinking) {
       msg = botName() + ' is thinking...';
     } else if (cfg.mode === 'hotseat') {
@@ -167,9 +189,19 @@
       historyLen: history.length,
       soundOn: Sfx.isEnabled(),
       gameId,
+      elo: Elo.load(),
+      eloResult,
+      botElo: botElo(),
       showConfetti: !!(state.winner && state.winner !== 'draw' && won && endSoundFor === gameId),
       status: statusText()
     });
+  }
+
+  // light render while the AI thinks: indicator + status only, so the last
+  // move's animation and VFX keep playing instead of being wiped
+  function renderLight() {
+    els.thinking.classList.toggle('on', aiThinking && cfg.mode !== 'hotseat');
+    els.status.textContent = statusText();
   }
 
   /* ---------------- flow ---------------- */
@@ -199,8 +231,9 @@
     if (selected) {
       const legal = E.genMoves(state, state.turn);
       const mine = legal.filter(mv => E.same(mv.from, selected));
-      let m = mine.find(mv => E.same(mv.to, [r, c]));
-      if (!m) m = mine.find(mv => mv.cap && E.same(mv.cap, [r, c]));
+      // cannon shots are drag-only: clicking the target never fires
+      let m = mine.find(mv => mv.type !== 'shot' && E.same(mv.to, [r, c]));
+      if (!m) m = mine.find(mv => mv.cap && mv.type !== 'shot' && E.same(mv.cap, [r, c]));
       if (!m) m = mine.find(mv => mv.type === 'push' && mv.cannon && E.same(mv.cannon.to, [r, c]));
       if (m) {
         humanMove(m);
@@ -223,6 +256,7 @@
     const side = state.turn;
     const coachOn = cfg.mode === 'coach';
     const info = (coachOn && m.type !== 'bonus') ? AI.analyzeMove(state, m) : null;
+    const predicted = coachOn ? Coach.checkPrediction(m) : false;
 
     history.push(snapshot());
     playMoveSound(m);
@@ -233,7 +267,7 @@
 
     if (info) {
       state.coach.push({ ...info, side, tile: m.to });
-      Coach.afterHuman(state, side, info);
+      Coach.afterHuman(state, side, info, predicted);
     } else if (coachOn) {
       Coach.plainBonus();
     }
@@ -241,6 +275,12 @@
   }
 
   function afterChange(animMove) {
+    // rated result: applies once per game (draws count as half)
+    if (state.winner && eloFor !== gameId && cfg.mode !== 'hotseat') {
+      eloFor = gameId;
+      const score = state.winner === 'draw' ? 0.5 : (state.winner === cfg.side ? 1 : 0);
+      eloResult = Elo.applyResult(botElo(), score);
+    }
     render(animMove);
     if (state.winner) {
       if (endSoundFor !== gameId) {
@@ -251,12 +291,13 @@
     }
     if (!isHumanTurn()) {
       aiThinking = true;
-      render();
+      renderLight();
       const id = gameId;
+      const delay = cfg.mode === 'coach' ? Coach.getCoach().think : 380;
       setTimeout(() => {
         if (id !== gameId) return;
         const aiColor = state.turn;
-        const m = AI.chooseAIMove(state, cfg.level, aiColor);
+        const m = AI.chooseAIMove(state, aiLevel(), aiColor, aiCustom());
         aiThinking = false;
         if (!m) return;
         // classify the bot's own move too when the coach is watching
@@ -267,9 +308,22 @@
         if (m.cap) m.capColor = state.board[m.cap[0]][m.cap[1]];
         state = E.normalize(E.applyMove(state, m));
         if (info) state.coach.push({ ...info, side: aiColor, tile: m.to });
-        if (cfg.mode === 'coach') Coach.afterAI(state, cfg.side, m);
+        if (cfg.mode === 'coach') {
+          Coach.afterAI(state, cfg.side, m);
+          // Archangle calls his shot: predict your next move and announce it
+          if (Coach.getCoach().morse && !state.winner) {
+            const pred = AI.predictMove(state, cfg.side, 2);
+            if (pred) {
+              Coach.setPrediction({ from: pred.from, to: pred.to });
+              Coach.announcePrediction(
+                E.tileCode(pred.from[0], pred.from[1]) + ' ' + E.tileCode(pred.to[0], pred.to[1]));
+            }
+          } else {
+            Coach.clearPrediction();
+          }
+        }
         afterChange(m);
-      }, 380);
+      }, delay);
     }
   }
 
@@ -291,6 +345,8 @@
     selected = null;
     aiThinking = false;
     endSoundFor = -1;
+    eloResult = null;
+    UI.clearArrows();
     state = E.normalize(E.initialState());
     if (cfg.mode === 'coach') Coach.intro(cfg.side);
     // hand the turn over to the bot when needed (e.g. when the player is black)
@@ -328,7 +384,10 @@
       lastMove: state.last ? { from: E.tileCode(...state.last.from), to: E.tileCode(...state.last.to) } : null,
       turnsWithoutCapture: state.stall,
       stallLimit: E.RULES.stallLimit,
-      captured: { whiteLost: state.lost.w, blackLost: state.lost.b },
+      captured: {
+        whiteLost: state.kills.w.filter(v => v === 'w').length + state.kills.b.filter(v => v === 'w').length,
+        blackLost: state.kills.w.filter(v => v === 'b').length + state.kills.b.filter(v => v === 'b').length
+      },
       specialTiles: { white: E.tileCode(...E.RULES.special.w.tile), black: E.tileCode(...E.RULES.special.b.tile) },
       cannonSpots: E.RULES.cannonSpots.map(t => E.tileCode(t[0], t[1])),
       white, black, cannons,
@@ -386,11 +445,15 @@
     if (cell) cell.classList.add('sel');
     for (const m of legal) {
       const d = document.createElement('div');
-      d.className = (m.cap ? 'ring' : 'dot') + (m.type === 'bonus' ? ' bonus' : '');
+      d.className = (m.cap ? 'ring' : 'dot')
+        + (m.type === 'shot' ? ' shot' : '')
+        + (m.type === 'cleap' ? ' leap' : '')
+        + (m.type === 'bonus' ? ' bonus' : '');
       d.style.width = `calc(100%/${E.COLS})`;
       d.style.height = `calc(100%/${E.ROWS})`;
       d.classList.add('draghint');
-      UI.placeTile(d, m.to[0], m.to[1]);
+      const pos = m.type === 'shot' ? m.cap : m.to;
+      UI.placeTile(d, pos[0], pos[1]);
       els.fx.appendChild(d);
     }
   }
@@ -409,6 +472,7 @@
 
   boardEl.addEventListener('pointerdown', e => {
     if (drag || !canAct()) return;
+    if (e.button !== 0) return;      // right button is for drawing arrows
     const piece = e.target.closest('.piece[data-k]');
     if (!piece) return;
     const k = +piece.dataset.k;
@@ -480,11 +544,59 @@
   window.addEventListener('pointerup', e => endDrag(e, false));
   window.addEventListener('pointercancel', e => endDrag(e, true));
 
+  /* ----- right-click drag arrows, chess.com style ----- */
+
+  let arrowDrag = null;
+
+  boardEl.addEventListener('contextmenu', e => e.preventDefault());
+
+  boardEl.addEventListener('pointerdown', e => {
+    if (e.button !== 2) return;
+    const t = UI.tileFromPoint(e.clientX, e.clientY);
+    if (!t) return;
+    e.preventDefault();
+    arrowDrag = { from: t };
+  });
+
+  window.addEventListener('pointermove', e => {
+    if (!arrowDrag || !(e.buttons & 2)) return;
+    const t = UI.tileFromPoint(e.clientX, e.clientY);
+    if (t) UI.previewArrow(arrowDrag.from, t);
+  });
+
+  window.addEventListener('pointerup', e => {
+    if (!arrowDrag) return;
+    const d = arrowDrag;
+    arrowDrag = null;
+    const t = UI.tileFromPoint(e.clientX, e.clientY);
+    if (!t || E.same(d.from, t)) UI.clearArrows();   // plain right-click clears all
+    else UI.commitArrow(d.from, t);
+  });
+
+  window.addEventListener('pointercancel', () => {
+    if (arrowDrag) { arrowDrag = null; UI.clearArrows(); }
+  });
+
   els.modeBtns.forEach(b =>
     b.addEventListener('click', () => { if (cfg.mode !== b.dataset.mode) { cfg.mode = b.dataset.mode; restart(); } }));
   els.sideBtns.forEach(b =>
     b.addEventListener('click', () => { if (cfg.side !== b.dataset.side) { cfg.side = b.dataset.side; restart(); } }));
   els.difficulty.addEventListener('change', e => { cfg.level = e.target.value; render(); });
+
+  els.coachBtns.forEach(b =>
+    b.addEventListener('click', () => {
+      if (cfg.coachId !== b.dataset.coach) {
+        cfg.coachId = b.dataset.coach;
+        Coach.setCoach(cfg.coachId);
+        restart();
+      }
+    }));
+
+  $('eloResetBtn').addEventListener('click', () => {
+    Elo.reset();
+    eloResult = null;
+    render();
+  });
 
   const toggleSound = () => { Sfx.toggle(); render(); };
   els.soundBtn.addEventListener('click', toggleSound);

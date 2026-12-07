@@ -3,12 +3,14 @@
    Pure logic: no DOM, no rendering. Shared by human play, AI and coach.
 
    Cannon rules: a cannon cannot move normally. It only moves by itself
-   while standing on a hatched tile or the bridge. Anywhere else its
-   movement is being pushed: a crew piece standing right beside it (same
-   row or column, never diagonal) shoves it one tile and steps into its
-   tile. Each cannon fires once per game, straight ahead only (white
-   fires right, black fires left); the first body in the line is hit,
-   even your own, and cannon bodies can be hit too.
+   while standing on a hatched tile or the bridge. On the bridge it moves
+   like a crew piece; on its own hatched corner it gets a special move
+   instead - an L-shaped leap over anything to an empty tile. Anywhere
+   else its movement is being pushed: a crew piece standing right beside
+   it (same row or column, never diagonal) shoves it one tile and steps
+   into its tile. Each cannon fires once per game, straight ahead only
+   (white fires right, black fires left); the first body in the line is
+   hit, even your own, and cannon bodies can be hit too.
    ========================================================================= */
 window.HoptureEngine = (function () {
   "use strict";
@@ -38,6 +40,8 @@ window.HoptureEngine = (function () {
   const DIAG = [[-1, -1], [-1, 1], [1, -1], [1, 1]];
   const ORTHO = [[-1, 0], [1, 0], [0, -1], [0, 1]];
   const ALL8 = [...DIAG, ...ORTHO];
+  // special-move leaps: knight-jump offsets (used only on a hatched corner)
+  const LEAPS = [[-2, -1], [-2, 1], [-1, -2], [-1, 2], [1, -2], [1, 2], [2, -1], [2, 1]];
 
   const RULES = {
     captureDirs: ALL8,            // capture from every direction by hopping
@@ -118,7 +122,7 @@ window.HoptureEngine = (function () {
     board[4][2] = cannon('w');
     board[4][8] = cannon('b');
     board[8][8] = cannon('b');
-    return { board, turn: 'w', lost: { w: 0, b: 0 }, winner: null, passes: 0,
+    return { board, turn: 'w', kills: { w: [], b: [] }, winner: null, passes: 0,
              last: null, note: '', stall: 0, coach: [], pending: null };
   }
 
@@ -126,7 +130,7 @@ window.HoptureEngine = (function () {
     return {
       board: s.board.map(row => row.map(v => (v && typeof v === 'object') ? { ...v } : v)),
       turn: s.turn,
-      lost: { ...s.lost },
+      kills: { w: s.kills.w.slice(), b: s.kills.b.slice() },
       winner: s.winner,
       passes: s.passes,
       last: s.last,
@@ -151,43 +155,55 @@ window.HoptureEngine = (function () {
                                         pusher and cannon both advance
                                         (m.cannon = { from, to })
        shot                           - cannon fires straight ahead once
-       cmove                          - cannon's one-time normal move
+       cmove                          - cannon's one-time normal move (bridge)
+       cleap                          - cannon's special move on a hatched
+                                        corner: L-shaped leap to an empty tile
      */
 
   function genCannonMoves(s, r, c, cn, out) {
     const color = cn.col;
     const from = [r, c];
 
-    // One-time "came alive" move: while standing on the bridge or your own
-    // corner after being pushed there, the cannon behaves like a crew piece.
+    // One-time "came alive" move after being pushed onto an active tile.
+    // Bridge tile: the cannon moves like a crew piece. Own hatched corner:
+    // special move instead - an L-shaped leap to an empty tile, over
+    // anything in between.
     if (cn.armed && !cn.moved && CANNON_ACTIVE.has(r * COLS + c)) {
-      for (const [dr, dc] of DIAG) {
-        if (canLandOn(s, color, r + dr, c + dc)) {
-          out.push({ from, to: [r + dr, c + dc], cap: null, type: 'cmove' });
-        }
-      }
-      for (const [tr, tc] of (LINK_ADJ.get(r * COLS + c) || [])) {
-        if (canLandOn(s, color, tr, tc)) {
-          out.push({ from, to: [tr, tc], cap: null, type: 'cmove' });
-        }
-      }
-      for (const [dr, dc] of ALL8) {
-        const jr = r + dr, jc = c + dc;
-        if (!inPlay(jr, jc)) continue;
-        const j = s.board[jr][jc];
-        if (!j) continue;
-
-        if (pieceCol(j) === opp(color) && dirIn(RULES.captureDirs, dr, dc)) {
-          const lr = r + 2 * dr, lc = c + 2 * dc;
-          if (canLandOn(s, color, lr, lc)) {
-            out.push({ from, to: [lr, lc], cap: [jr, jc], type: 'cmove' });   // crew or cannon
+      if (specialOwner(r, c) === color) {
+        for (const [dr, dc] of LEAPS) {
+          if (canLandOn(s, color, r + dr, c + dc)) {
+            out.push({ from, to: [r + dr, c + dc], cap: null, type: 'cleap' });
           }
-          continue;
         }
-        if (dr === 0 || dc === 0) continue;          // hops are diagonal only
-        const lr = r + 2 * dr, lc = c + 2 * dc;
-        if (!canLandOn(s, color, lr, lc)) continue;  // hop over own body (crew or cannon)
-        out.push({ from, to: [lr, lc], cap: null, type: 'cmove' });
+      } else {
+        for (const [dr, dc] of DIAG) {
+          if (canLandOn(s, color, r + dr, c + dc)) {
+            out.push({ from, to: [r + dr, c + dc], cap: null, type: 'cmove' });
+          }
+        }
+        for (const [tr, tc] of (LINK_ADJ.get(r * COLS + c) || [])) {
+          if (canLandOn(s, color, tr, tc)) {
+            out.push({ from, to: [tr, tc], cap: null, type: 'cmove' });
+          }
+        }
+        for (const [dr, dc] of ALL8) {
+          const jr = r + dr, jc = c + dc;
+          if (!inPlay(jr, jc)) continue;
+          const j = s.board[jr][jc];
+          if (!j) continue;
+
+          if (pieceCol(j) === opp(color) && dirIn(RULES.captureDirs, dr, dc)) {
+            const lr = r + 2 * dr, lc = c + 2 * dc;
+            if (canLandOn(s, color, lr, lc)) {
+              out.push({ from, to: [lr, lc], cap: [jr, jc], type: 'cmove' });   // crew or cannon
+            }
+            continue;
+          }
+          if (dr === 0 || dc === 0) continue;          // hops are diagonal only
+          const lr = r + 2 * dr, lc = c + 2 * dc;
+          if (!canLandOn(s, color, lr, lc)) continue;  // hop over own body (crew or cannon)
+          out.push({ from, to: [lr, lc], cap: null, type: 'cmove' });
+        }
       }
     }
 
@@ -360,7 +376,7 @@ window.HoptureEngine = (function () {
       n.passes = 0;
       const cn = s.board[m.from[0]][m.from[1]];
       const [cr, cc] = m.cap;
-      n.lost[pieceCol(s.board[cr][cc])]++;
+      n.kills[color].push(pieceCol(s.board[cr][cc]));
       n.board[cr][cc] = null;
       n.board[m.from[0]][m.from[1]] = { ...cn, shot: 1 };
       n.last = { from: m.from, to: [cr, cc] };
@@ -369,8 +385,10 @@ window.HoptureEngine = (function () {
       return n;
     }
 
-    // Cannon's one-time normal move off the bridge / corner.
-    if (m.type === 'cmove') {
+    // Cannon's one-time move off an active tile: normal move on the bridge,
+    // special L-leap on its own hatched corner. Either way it ends up stuck
+    // again afterwards (armed: 0, moved: 1).
+    if (m.type === 'cmove' || m.type === 'cleap') {
       const n = cloneState(s);
       n.note = '';
       n.passes = 0;
@@ -378,7 +396,7 @@ window.HoptureEngine = (function () {
       n.board[m.from[0]][m.from[1]] = null;
       if (m.cap) {
         const [cr, cc] = m.cap;
-        n.lost[pieceCol(s.board[cr][cc])]++;
+        n.kills[color].push(pieceCol(s.board[cr][cc]));
         n.board[cr][cc] = null;
       }
       n.board[m.to[0]][m.to[1]] = { ...cn, armed: 0, moved: 1 };
@@ -408,7 +426,7 @@ window.HoptureEngine = (function () {
     n.board[m.from[0]][m.from[1]] = null;
     if (m.cap) {
       const [cr, cc] = m.cap;
-      n.lost[pieceCol(n.board[cr][cc])]++;
+      n.kills[color].push(pieceCol(n.board[cr][cc]));
       n.board[cr][cc] = null;
     }
     n.board[m.to[0]][m.to[1]] = color;

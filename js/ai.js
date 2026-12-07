@@ -96,8 +96,8 @@ window.HoptureAI = (function () {
     return best;
   }
 
-  function chooseAIMove(s, level, aiColor) {
-    const cfg = E.LEVELS[level] || E.LEVELS.medium;
+  function chooseAIMove(s, level, aiColor, override) {
+    const cfg = { ...(E.LEVELS[level] || E.LEVELS.medium), ...(override || {}) };
     const moves = shuffle(E.genMoves(s, aiColor));
     if (moves.length === 0) return null;
     if (moves.length === 1) return moves[0];
@@ -194,5 +194,28 @@ window.HoptureAI = (function () {
     return { symbol, loss, acc };
   }
 
-  return { evaluate, chooseAIMove, analyzeMove, search, posKey };
+  // Predict the move `color` is most likely to play next: a shallow search
+  // for their strongest move. Used by the Archangle coach to call shots.
+  function predictMove(s, color, depth) {
+    const d = depth || 2;
+    const moves = E.genMoves(s, color);
+    if (!moves.length) return null;
+    if (moves.length === 1) return moves[0];
+    const deadline = Date.now() + 500;
+    let best = null, bestScore = -Infinity;
+    for (const m of moves) {
+      const child = E.normalize(E.applyMove(s, m));
+      let sc;
+      try {
+        sc = search(child, d - 1, -Infinity, Infinity, color, deadline);
+      } catch (err) {
+        if (err !== TIMEOUT) throw err;
+        sc = evaluate(child, color);
+      }
+      if (sc > bestScore) { bestScore = sc; best = m; }
+    }
+    return best;
+  }
+
+  return { evaluate, chooseAIMove, analyzeMove, search, posKey, predictMove };
 })();
