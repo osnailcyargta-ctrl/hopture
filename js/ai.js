@@ -142,7 +142,7 @@ window.HoptureAI = (function () {
         if (!v) continue;
         if (E.isCannon(v)) {
           ps.push('c' + v.col + r + ',' + c +
-                  (v.shot ? 'S' : '') + (v.armed ? 'A' : '') + (v.moved ? 'M' : ''));
+                  (v.shot ? 'S' : '') + (E.onCannonSpot(r, c) ? 'A' : ''));
         } else {
           ps.push(v + r + ',' + c);
         }

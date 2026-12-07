@@ -84,11 +84,12 @@
   // In coach mode the bot opponent is the selected coach.
   const botName = () => (cfg.mode === 'coach' ? Coach.getCoach().name : 'Hopture Bot');
 
-  // Opponent Elo for rated games (bots and coaches have fixed Elo values).
-  const BOT_ELO = { easy: 800, medium: 1200, hard: 1600 };
+  // Opponent Elo for rated games. Everything is scaled from 100 upward:
+  // the player starts at 100 and the bots sit just above that.
+  const BOT_ELO = { easy: 100, medium: 250, hard: 500 };
   function botElo() {
     if (cfg.mode === 'hotseat') return null;
-    return cfg.mode === 'coach' ? Coach.getCoach().elo : (BOT_ELO[cfg.level] || 1200);
+    return cfg.mode === 'coach' ? Coach.getCoach().elo : (BOT_ELO[cfg.level] || 250);
   }
   function aiLevel() { return cfg.mode === 'coach' ? Coach.getCoach().level : cfg.level; }
   function aiCustom() { return cfg.mode === 'coach' ? Coach.getCoach().custom : null; }
@@ -125,7 +126,7 @@
     }
     let t = E.tileCode(m.from[0], m.from[1]) + ' -> ' + E.tileCode(m.to[0], m.to[1]);
     if (m.cap) t += ' x';
-    if (m.type === 'cleap') t += ' leap';
+    if (m.type === 'cbonus') t += ' bonus';
     if (m.bonus) t += ' -> ' + E.tileCode(m.bonus.to[0], m.bonus.to[1]);
     return t;
   }
@@ -139,7 +140,7 @@
     if (m.type === 'push') { Sfx.sfx('push'); return; }
     if (m.cap) Sfx.sfx('capture');
     else if (m.type === 'bonus' || m.bonus) Sfx.sfx('bonus');
-    else if (m.type === 'hop' || m.type === 'cleap' || m.type === 'cmove') Sfx.sfx('hop');
+    else if (m.type === 'hop' || m.type === 'cmove' || m.type === 'cbonus') Sfx.sfx('hop');
     else Sfx.sfx('move');
   }
 
@@ -156,7 +157,7 @@
       msg = 'Bonus step is mandatory - pick a glowing green tile.';
     } else if (selected && isOwn(pieceAt(selected[0], selected[1]), state.turn) &&
                E.isCannon(pieceAt(selected[0], selected[1]))) {
-      msg = 'Cannon selected - drag it onto the red-ring target to fire (ahead, once). Dots = where it can move: it only moves by itself on the bridge or a hatched tile.';
+      msg = 'Cannon selected - to fire, drag it onto the exact tile of the red-ring target. Dropping it anywhere else never fires. It moves by itself only on the bridge or a hatched tile; anywhere else it must be pushed.';
     } else if (aiThinking) {
       msg = botName() + ' is thinking...';
     } else if (cfg.mode === 'hotseat') {
@@ -366,7 +367,7 @@
         else if (v === 'b') { black.push(E.tileCode(r, c)); line += 'B'; }
         else if (E.isCannon(v)) {
           cannons.push({ side: v.col, tile: E.tileCode(r, c),
-                         canShoot: !v.shot, armed: !!(v.armed && !v.moved && E.onCannonSpot(r, c)) });
+                         canShoot: !v.shot, armed: E.onCannonSpot(r, c) });
           line += v.col === 'w' ? 'C' : 'K';
         }
         else line += E.PLAY[r][c] ? '.' : ' ';
@@ -380,6 +381,7 @@
       aiDifficulty: cfg.mode === 'hotseat' ? null : cfg.level,
       turn: state.turn === 'w' ? 'white' : 'black',
       pendingBonusFrom: state.pending ? E.tileCode(state.pending[0], state.pending[1]) : null,
+      pendingIsCannon: !!(state.pending && E.isCannon(state.board[state.pending[0]][state.pending[1]])),
       winner: state.winner,
       lastMove: state.last ? { from: E.tileCode(...state.last.from), to: E.tileCode(...state.last.to) } : null,
       turnsWithoutCapture: state.stall,
@@ -447,8 +449,7 @@
       const d = document.createElement('div');
       d.className = (m.cap ? 'ring' : 'dot')
         + (m.type === 'shot' ? ' shot' : '')
-        + (m.type === 'cleap' ? ' leap' : '')
-        + (m.type === 'bonus' ? ' bonus' : '');
+        + ((m.type === 'bonus' || m.type === 'cbonus') ? ' bonus' : '');
       d.style.width = `calc(100%/${E.COLS})`;
       d.style.height = `calc(100%/${E.ROWS})`;
       d.classList.add('draghint');
@@ -529,10 +530,15 @@
 
     const t = cancelled ? null : UI.tileFromPoint(e.clientX, e.clientY);
     if (t) {
-      // drop onto the enemy piece itself counts as the capture
+      // firing is drag-only and exact: the drop has to land on the tile the
+      // target piece stands on. Dropping it backward, upward, short, or on
+      // the cannon itself never fires - the cannon just snaps back.
+      const shot = d.legal.find(m => m.type === 'shot' && E.same(m.cap, t));
+      if (shot) { humanMove(shot); return; }
+      // dropping onto another capturable piece counts as that capture
       const capMove = d.legal.find(m => m.cap && E.same(m.cap, t));
       if (capMove) { humanMove(capMove); return; }
-      let m = d.legal.find(mv => E.same(mv.to, t));
+      let m = d.legal.find(mv => mv.type !== 'shot' && E.same(mv.to, t));
       if (!m) m = d.legal.find(mv => mv.type === 'push' && mv.cannon && E.same(mv.cannon.to, t));
       if (m) { humanMove(m); return; }
       // dropped on another own piece -> switch selection

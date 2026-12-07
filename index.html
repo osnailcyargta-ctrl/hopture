@@ -52,6 +52,8 @@
               <div class="a-eye l"></div><div class="a-eye r"></div>
               <div class="a-shades"></div>
               <div class="a-mouth"></div>
+              <div class="a-wing l"></div><div class="a-wing r"></div>
+              <div class="a-wheel"><i></i><i></i><i></i><i></i><i></i><i></i></div>
             </div>
             <div class="a-halo"></div>
           </div>
@@ -79,12 +81,14 @@
                 <div class="a-eye l"></div><div class="a-eye r"></div>
                 <div class="a-shades"></div>
                 <div class="a-mouth"></div>
+                <div class="a-wing l"></div><div class="a-wing r"></div>
+                <div class="a-wheel"><i></i><i></i><i></i><i></i><i></i><i></i></div>
               </div>
               <div class="a-halo"></div>
             </div>
           </div>
           <div class="pinfo">
-            <div class="pname-row"><span class="pname" id="coachName">Arka</span><span class="rating" id="coachElo">1200</span></div>
+            <div class="pname-row"><span class="pname" id="coachName">Arka</span><span class="rating" id="coachElo">250</span></div>
             <div class="bubble" id="coachText"></div>
           </div>
         </div>
@@ -168,10 +172,10 @@
     <div id="coachPickCard" class="card" style="display:none">
       <div class="card-title">Choose your coach</div>
       <div class="seg coach-seg">
-        <button data-coach="nara" class="coach-pick"><b>Nara</b><small class="cp-elo">850</small></button>
-        <button data-coach="arka" class="coach-pick"><b>Arka</b><small class="cp-elo">1200</small></button>
-        <button data-coach="vega" class="coach-pick"><b>Vega</b><small class="cp-elo">1500</small></button>
-        <button data-coach="arch" class="coach-pick"><b>Archangle</b><small class="cp-elo">1900</small></button>
+        <button data-coach="nara" class="coach-pick"><b>Nara</b><small class="cp-elo">120</small></button>
+        <button data-coach="arka" class="coach-pick"><b>Arka</b><small class="cp-elo">250</small></button>
+        <button data-coach="vega" class="coach-pick"><b>Vega</b><small class="cp-elo">450</small></button>
+        <button data-coach="arch" class="coach-pick"><b>Archangle</b><small class="cp-elo">800</small></button>
       </div>
       <div class="muted tinyhint">Coach Elo is fixed. Your Elo updates after every rated game.</div>
     </div>
@@ -192,9 +196,9 @@
 
     <div class="card">
       <div class="card-title">Rating (Elo)</div>
-      <div class="rowline"><span>Your rating</span><b id="eloRating">1200</b></div>
+      <div class="rowline"><span>Your rating</span><b id="eloRating">100</b></div>
       <div class="rowline"><span>Record</span><b id="eloRecord">0W 0L 0D</b></div>
-      <div class="rowline"><span>Peak</span><b id="eloPeak">1200</b></div>
+      <div class="rowline"><span>Peak</span><b id="eloPeak">100</b></div>
       <button id="eloResetBtn" class="btn" style="margin-top:8px">Reset rating</button>
     </div>
 
@@ -226,9 +230,9 @@
       <summary>Rules</summary>
       <ul>
         <li><b>Movement:</b> move one of your pieces. Step one tile diagonally onto an empty tile, or hop diagonally over an adjacent piece onto the empty tile beyond. Hopping your own piece is movement only. The middle bridge tiles link sideways so pieces can cross between the two halves.</li>
-        <li><b>Cannon movement:</b> cannon cannot move normally. Cannon only moves at hatched tile or bridge; beside that cannon can be pushed horizontally and vertically for primary movement for cannon. The pushing piece advances into the tile the cannon left. On the bridge the cannon moves like a crew piece; on its own hatched corner it gets a special move instead - an L-shaped leap over anything to an empty tile.</li>
+        <li><b>Cannon movement:</b> cannon cannot move normally. Cannon only moves at hatched tile or bridge; beside that cannon can be pushed horizontally and vertically for primary movement for cannon. The pushing piece advances into the tile the cannon left. On the bridge and on a hatched tile the cannon moves like a crew piece. When a push drops the cannon onto its own hatched corner, the cannon gets a BONUS MOVE in that same turn - one normal move, not a special one.</li>
         <li><b>Hop capture:</b> jump over an adjacent enemy piece in any of the 8 directions and land on the empty tile behind it - the enemy piece is removed. Crew pieces cannot capture cannons. A cannon that is allowed to move captures the same way, and it can capture other cannons.</li>
-        <li><b>Cannon fire:</b> each cannon can fire once per game, straight ahead only - white fires to the right, black fires to the left. To fire, drag the cannon onto the target piece; clicking the target does nothing. The first piece in its path is hit, even your own (it counts in your kill counter), and the shot also destroys cannons. After firing, the cannon stays where it stands and cannot fire again.</li>
+        <li><b>Cannon fire:</b> each cannon can fire once per game, straight ahead only - white fires to the right, black fires to the left. To fire, drag the cannon and drop it on the exact tile where the target piece stands - dropping it anywhere else (backward, upward, a short drag, or back on itself) never fires. The first piece in its path is hit, even your own (it counts in your kill counter), and the shot also destroys cannons. After firing, the cannon stays where it stands and cannot fire again.</li>
         <li><b>Stalemate:</b> 50 turns without a capture is a draw. The counter runs from the start and resets on every capture.</li>
         <li><b>Special corners:</b> the hatched tiles can only be entered by their owner and give one mandatory bonus step when you land there - no skipping.</li>
         <li><b>Win:</b> capture all 4 enemy crew pieces. Cannons never count toward the win.</li>

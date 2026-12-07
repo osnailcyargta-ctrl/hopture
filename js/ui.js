@@ -169,8 +169,7 @@ window.HoptureUI = (function () {
       }
       const el = document.createElement('div');
       el.className = (m.cap ? 'ring' : 'dot')
-        + (m.type === 'bonus' ? ' bonus' : '')
-        + (m.type === 'cleap' ? ' leap' : '');
+        + ((m.type === 'bonus' || m.type === 'cbonus') ? ' bonus' : '');
       el.style.width = `calc(100%/${COLS})`;
       el.style.height = `calc(100%/${ROWS})`;
       setPos(el, m.to[0], m.to[1]);
@@ -191,7 +190,7 @@ window.HoptureUI = (function () {
         const p = document.createElement('div');
         const cn = E.isCannon(v);
         p.className = 'piece ' + (cn
-          ? `cannon ${v.col}${v.shot ? ' spent' : ''}${(v.armed && !v.moved && E.onCannonSpot(r, c)) ? ' armed' : ''}`
+          ? `cannon ${v.col}${v.shot ? ' spent' : ''}${E.onCannonSpot(r, c) ? ' armed' : ''}`
           : v);
         p.dataset.k = r * COLS + c;
         setPos(p, r, c);
@@ -238,13 +237,10 @@ window.HoptureUI = (function () {
       } else if (m.type === 'shot') {
         spawnShotFx(m);                            // tracer + explosion + shake
         spawnCaptureFx(m);
-      } else if (m.type === 'cleap') {
-        animateMove(m);
-        spawnLeapFx(m);
       } else {
         animateMove(m);
         if (m.cap) spawnCaptureFx(m);
-        if (m.bonus || m.type === 'bonus') spawnBonusFx(m);
+        if (m.bonus || m.type === 'bonus' || m.type === 'cbonus') spawnBonusFx(m);
         spawnSparkle(state, m);
       }
     }
@@ -443,34 +439,6 @@ window.HoptureUI = (function () {
           { transform: `translate(${(Math.random() - 0.5) * 46}px,${-18 - Math.random() * 40}px) scale(1.1)`, opacity: 0 }
         ], { duration: 520 + Math.random() * 300, easing: 'ease-out' }).onfinish = () => p.remove();
       }
-    }
-  }
-
-  // violet burst for the cannon's special L-leap
-  function spawnLeapFx(m) {
-    const [r, c] = m.to;
-    const { x, y, w } = tilePx(r, c);
-    const ring = document.createElement('div');
-    ring.className = 'ring leap';
-    ring.style.width = `calc(100%/${COLS})`;
-    ring.style.height = `calc(100%/${ROWS})`;
-    setPos(ring, r, c);
-    els.fx.appendChild(ring);
-    setTimeout(() => ring.remove(), 600);
-    for (let i = 0; i < 8; i++) {
-      const p = document.createElement('div');
-      p.className = 'spark2 vio';
-      const s = 4 + Math.random() * 4;
-      p.style.width = p.style.height = s + 'px';
-      p.style.left = (x - s / 2) + 'px';
-      p.style.top = (y - s / 2) + 'px';
-      els.fx.appendChild(p);
-      const ang = Math.random() * Math.PI * 2;
-      const dist = 20 + Math.random() * 40;
-      p.animate([
-        { transform: 'translate(0,0) scale(.7)', opacity: 1 },
-        { transform: `translate(${Math.cos(ang) * dist}px,${Math.sin(ang) * dist}px) scale(1.1)`, opacity: 0 }
-      ], { duration: 440 + Math.random() * 200, easing: 'ease-out' }).onfinish = () => p.remove();
     }
   }
 

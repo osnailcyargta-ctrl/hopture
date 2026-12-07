@@ -1,14 +1,15 @@
 /* =========================================================================
    Hopture Elo — real Elo rating for the human player, stored in
-   localStorage. Bots and coaches have fixed Elo values (their strength
-   identity); only the player's rating moves after each rated game.
+   localStorage. The scale starts at 100. Bots and coaches have fixed
+   Elo values scaled from 100 upward (their strength identity); only
+   the player's rating moves after each rated game.
    ========================================================================= */
 window.HoptureElo = (function () {
   "use strict";
 
-  const KEY = "hopture_elo_v1";
+  const KEY = "hopture_elo_v2";   // v2: the scale now starts at 100
   const K = 32;                 // standard K-factor
-  const START = 1200;
+  const START = 100;
   const HISTORY_MAX = 30;
 
   const DEFAULTS = () => ({

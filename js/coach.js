@@ -127,13 +127,13 @@ window.HoptureCoach = (function () {
   };
 
   const COACHES = [
-    { id: "nara", name: "Nara", elo: 850,  avatar: "nara", level: "easy",
+    { id: "nara", name: "Nara", elo: 120,  avatar: "nara", level: "easy",
       think: 300, custom: null, morse: false, L: L_NARA },
-    { id: "arka", name: "Arka", elo: 1200, avatar: "", level: "medium",
+    { id: "arka", name: "Arka", elo: 250, avatar: "", level: "medium",
       think: 380, custom: null, morse: false, L: L_ARKA },
-    { id: "vega", name: "Vega", elo: 1500, avatar: "vega", level: "hard",
+    { id: "vega", name: "Vega", elo: 450, avatar: "vega", level: "hard",
       think: 900, custom: { depth: 4, ms: 1100 }, morse: false, L: L_VEGA },
-    { id: "arch", name: "Archangle", elo: 1900, avatar: "arch", level: "hard",
+    { id: "arch", name: "Archangle", elo: 800, avatar: "arch", level: "hard",
       think: 2100, custom: { depth: 6, ms: 2400 }, morse: true, L: L_ARCH }
   ];
 

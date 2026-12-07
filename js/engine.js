@@ -2,15 +2,15 @@
    Hopture engine — board geometry, rules, move generation, game state.
    Pure logic: no DOM, no rendering. Shared by human play, AI and coach.
 
-   Cannon rules: a cannon cannot move normally. It only moves by itself
-   while standing on a hatched tile or the bridge. On the bridge it moves
-   like a crew piece; on its own hatched corner it gets a special move
-   instead - an L-shaped leap over anything to an empty tile. Anywhere
-   else its movement is being pushed: a crew piece standing right beside
-   it (same row or column, never diagonal) shoves it one tile and steps
-   into its tile. Each cannon fires once per game, straight ahead only
-   (white fires right, black fires left); the first body in the line is
-   hit, even your own, and cannon bodies can be hit too.
+   Cannon rules: a cannon cannot move normally. Its primary movement is
+   being pushed: a crew piece standing right beside it (same row or
+   column, never diagonal) shoves it one tile and steps into its tile.
+   While it stands on the bridge or a hatched tile it can move by itself
+   like a crew piece, and when a push drops it onto its own hatched
+   corner it also gets one bonus move - a normal move - in that same
+   turn. Each cannon fires once per game, straight ahead only (white
+   fires right, black fires left); the first body in the line is hit,
+   even your own, and cannon bodies can be hit too.
    ========================================================================= */
 window.HoptureEngine = (function () {
   "use strict";
@@ -40,8 +40,6 @@ window.HoptureEngine = (function () {
   const DIAG = [[-1, -1], [-1, 1], [1, -1], [1, 1]];
   const ORTHO = [[-1, 0], [1, 0], [0, -1], [0, 1]];
   const ALL8 = [...DIAG, ...ORTHO];
-  // special-move leaps: knight-jump offsets (used only on a hatched corner)
-  const LEAPS = [[-2, -1], [-2, 1], [-1, -2], [-1, 2], [1, -2], [1, 2], [2, -1], [2, 1]];
 
   const RULES = {
     captureDirs: ALL8,            // capture from every direction by hopping
@@ -56,9 +54,8 @@ window.HoptureEngine = (function () {
       w: { tile: [0, 4], bonus: [[0, -1], [1, 0]] },   // left or down
       b: { tile: [8, 6], bonus: [[0, 1], [-1, 0]] }    // right or up
     },
-    // Tiles where a cannon "comes alive": the bridge crossing plus the two
-    // hatched corners. Push a cannon onto one of these and it may make a
-    // single normal move - once it leaves, it is stuck again forever.
+    // Tiles where a cannon can move by itself: the bridge crossing plus
+    // the two hatched corners. Pushing is the only way to get it there.
     cannonSpots: [[4, 4], [4, 5], [4, 6], [0, 4], [8, 6]]
   };
 
@@ -90,7 +87,7 @@ window.HoptureEngine = (function () {
   // A cannon is stored as an object; crew pieces are the plain 'w'/'b' strings.
   const isCannon = v => !!v && typeof v === 'object';
   const pieceCol = v => (isCannon(v) ? v.col : v);
-  const cannon = col => ({ c: 1, col, shot: 0, armed: 0, moved: 0 });
+  const cannon = col => ({ c: 1, col, shot: 0 });
   const onCannonSpot = (r, c) => CANNON_ACTIVE.has(r * COLS + c);
 
   function specialOwner(r, c) {
@@ -155,56 +152,56 @@ window.HoptureEngine = (function () {
                                         pusher and cannon both advance
                                         (m.cannon = { from, to })
        shot                           - cannon fires straight ahead once
-       cmove                          - cannon's one-time normal move (bridge)
-       cleap                          - cannon's special move on a hatched
-                                        corner: L-shaped leap to an empty tile
+       cmove                          - cannon's own move while it stands on
+                                        the bridge or a hatched tile
+       cbonus                         - the cannon's bonus move: one normal
+                                        move in the same turn a push dropped
+                                        it onto its own hatched corner
      */
+
+  // The cannon's own move set - exactly the crew move set: diagonal steps,
+  // bridge links, diagonal hops and hop-captures (a capture can hit a
+  // cannon too). Used while the cannon stands on the bridge or a hatched
+  // tile and for its bonus move after being pushed onto its own corner.
+  function genCannonNormal(s, r, c, color, out, type) {
+    for (const [dr, dc] of DIAG) {
+      if (canLandOn(s, color, r + dr, c + dc)) {
+        out.push({ from: [r, c], to: [r + dr, c + dc], cap: null, type });
+      }
+    }
+    for (const [tr, tc] of (LINK_ADJ.get(r * COLS + c) || [])) {
+      if (canLandOn(s, color, tr, tc)) {
+        out.push({ from: [r, c], to: [tr, tc], cap: null, type });
+      }
+    }
+    for (const [dr, dc] of ALL8) {
+      const jr = r + dr, jc = c + dc;
+      if (!inPlay(jr, jc)) continue;
+      const j = s.board[jr][jc];
+      if (!j) continue;
+
+      if (pieceCol(j) === opp(color) && dirIn(RULES.captureDirs, dr, dc)) {
+        const lr = r + 2 * dr, lc = c + 2 * dc;
+        if (canLandOn(s, color, lr, lc)) {
+          out.push({ from: [r, c], to: [lr, lc], cap: [jr, jc], type });   // crew or cannon
+        }
+        continue;
+      }
+      if (dr === 0 || dc === 0) continue;          // hops are diagonal only
+      const lr = r + 2 * dr, lc = c + 2 * dc;
+      if (!canLandOn(s, color, lr, lc)) continue;  // hop over own body (crew or cannon)
+      out.push({ from: [r, c], to: [lr, lc], cap: null, type });
+    }
+  }
 
   function genCannonMoves(s, r, c, cn, out) {
     const color = cn.col;
     const from = [r, c];
 
-    // One-time "came alive" move after being pushed onto an active tile.
-    // Bridge tile: the cannon moves like a crew piece. Own hatched corner:
-    // special move instead - an L-shaped leap to an empty tile, over
-    // anything in between.
-    if (cn.armed && !cn.moved && CANNON_ACTIVE.has(r * COLS + c)) {
-      if (specialOwner(r, c) === color) {
-        for (const [dr, dc] of LEAPS) {
-          if (canLandOn(s, color, r + dr, c + dc)) {
-            out.push({ from, to: [r + dr, c + dc], cap: null, type: 'cleap' });
-          }
-        }
-      } else {
-        for (const [dr, dc] of DIAG) {
-          if (canLandOn(s, color, r + dr, c + dc)) {
-            out.push({ from, to: [r + dr, c + dc], cap: null, type: 'cmove' });
-          }
-        }
-        for (const [tr, tc] of (LINK_ADJ.get(r * COLS + c) || [])) {
-          if (canLandOn(s, color, tr, tc)) {
-            out.push({ from, to: [tr, tc], cap: null, type: 'cmove' });
-          }
-        }
-        for (const [dr, dc] of ALL8) {
-          const jr = r + dr, jc = c + dc;
-          if (!inPlay(jr, jc)) continue;
-          const j = s.board[jr][jc];
-          if (!j) continue;
-
-          if (pieceCol(j) === opp(color) && dirIn(RULES.captureDirs, dr, dc)) {
-            const lr = r + 2 * dr, lc = c + 2 * dc;
-            if (canLandOn(s, color, lr, lc)) {
-              out.push({ from, to: [lr, lc], cap: [jr, jc], type: 'cmove' });   // crew or cannon
-            }
-            continue;
-          }
-          if (dr === 0 || dc === 0) continue;          // hops are diagonal only
-          const lr = r + 2 * dr, lc = c + 2 * dc;
-          if (!canLandOn(s, color, lr, lc)) continue;  // hop over own body (crew or cannon)
-          out.push({ from, to: [lr, lc], cap: null, type: 'cmove' });
-        }
-      }
+    // While it stands on the bridge or a hatched tile the cannon moves by
+    // itself like a crew piece. Anywhere else its only movement is a push.
+    if (CANNON_ACTIVE.has(r * COLS + c)) {
+      genCannonNormal(s, r, c, color, out, 'cmove');
     }
 
     // The shot: once per game, straight ahead - white fires right, black
@@ -220,14 +217,22 @@ window.HoptureEngine = (function () {
   }
 
   function genMoves(s, color) {
-    // Turn is continuing after a landing on a special tile: the bonus step is
-    // mandatory — there is no skip. If no bonus tile is open the side passes.
+    // Turn is continuing after a landing on a special tile: the bonus move
+    // is mandatory — there is no skip. If no bonus tile is open the side
+    // passes. For a crew piece the bonus is the fixed step pair; for a
+    // cannon pushed onto its own hatched corner the bonus is one normal
+    // move, right in this same turn.
     if (s.pending) {
       const [pr, pc] = s.pending;
       const out = [];
-      for (const [dr, dc] of RULES.special[color].bonus) {
-        if (canLandOn(s, color, pr + dr, pc + dc)) {
-          out.push({ from: [pr, pc], to: [pr + dr, pc + dc], cap: null, type: 'bonus' });
+      const v = s.board[pr][pc];
+      if (isCannon(v)) {
+        genCannonNormal(s, pr, pc, v.col, out, 'cbonus');
+      } else {
+        for (const [dr, dc] of RULES.special[color].bonus) {
+          if (canLandOn(s, color, pr + dr, pc + dc)) {
+            out.push({ from: [pr, pc], to: [pr + dr, pc + dc], cap: null, type: 'bonus' });
+          }
         }
       }
       return out;
@@ -342,7 +347,10 @@ window.HoptureEngine = (function () {
 
     // Crew piece shoves its own cannon one tile along their shared row or
     // column. Both advance: the cannon slides one tile away and the pusher
-    // steps into the tile the cannon just left.
+    // steps into the tile the cannon just left. If the push drops the
+    // cannon onto its own hatched corner, the cannon gets its bonus move
+    // in this same turn; if the pusher instead lands on its own corner,
+    // the pusher gets the crew bonus step.
     if (m.type === 'push') {
       const n = cloneState(s);
       n.note = '';
@@ -351,15 +359,16 @@ window.HoptureEngine = (function () {
       const [cfr, cfc] = m.cannon.from;
       const [ctr, ctc] = m.cannon.to;
       const cn = s.board[cfr][cfc];
-      const nc = { ...cn };
-      if (!nc.moved && CANNON_ACTIVE.has(ctr * COLS + ctc)) nc.armed = 1;
       n.board[cfr][cfc] = null;
-      n.board[ctr][ctc] = nc;
+      n.board[ctr][ctc] = { ...cn };
       n.board[pr][pc] = null;
       n.board[cfr][cfc] = color;
       n.last = { from: m.from, to: m.cannon.to };
       finishTurn(n, color, true);
-      if (!n.winner && specialOwner(cfr, cfc) === color) {
+      if (!n.winner && specialOwner(ctr, ctc) === color) {
+        n.pending = [ctr, ctc];          // cannon dropped onto its own corner
+        n.turn = color;
+      } else if (!n.winner && specialOwner(cfr, cfc) === color) {
         n.pending = [cfr, cfc];          // pusher landed on its own corner
         n.turn = color;
       } else {
@@ -385,10 +394,10 @@ window.HoptureEngine = (function () {
       return n;
     }
 
-    // Cannon's one-time move off an active tile: normal move on the bridge,
-    // special L-leap on its own hatched corner. Either way it ends up stuck
-    // again afterwards (armed: 0, moved: 1).
-    if (m.type === 'cmove' || m.type === 'cleap') {
+    // The cannon's own move: a normal move while it stands on the bridge
+    // or a hatched tile ('cmove'), or its bonus move in the same turn a
+    // push dropped it onto its own hatched corner ('cbonus').
+    if (m.type === 'cmove' || m.type === 'cbonus') {
       const n = cloneState(s);
       n.note = '';
       n.passes = 0;
@@ -399,10 +408,19 @@ window.HoptureEngine = (function () {
         n.kills[color].push(pieceCol(s.board[cr][cc]));
         n.board[cr][cc] = null;
       }
-      n.board[m.to[0]][m.to[1]] = { ...cn, armed: 0, moved: 1 };
+      n.board[m.to[0]][m.to[1]] = { ...cn };
       n.last = { from: m.from, to: m.to };
-      finishTurn(n, color, !m.cap);
-      n.turn = opp(color);
+      if (m.type === 'cbonus') {
+        n.pending = null;
+        if (!n.winner) {                 // the bonus move may capture: re-check
+          if (countPieces(n, opp(color)) === 0) n.winner = color;
+          else if (countPieces(n, color) === 0) n.winner = opp(color);
+        }
+        n.turn = opp(color);
+      } else {
+        finishTurn(n, color, !m.cap);
+        n.turn = opp(color);
+      }
       return n;
     }
 
