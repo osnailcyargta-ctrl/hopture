@@ -120,6 +120,7 @@
       return E.tileCode(m.from[0], m.from[1]) + ' fires ' +
              E.tileCode(m.cap[0], m.cap[1]) + ' x';
     }
+    if (m.type === 'skip') return 'pass';
     if (m.type === 'push') {
       return E.tileCode(m.cannon.from[0], m.cannon.from[1]) + ' >> ' +
              E.tileCode(m.cannon.to[0], m.cannon.to[1]) + ' push';
@@ -140,7 +141,8 @@
     if (m.type === 'push') { Sfx.sfx('push'); return; }
     if (m.cap) Sfx.sfx('capture');
     else if (m.type === 'bonus' || m.bonus) Sfx.sfx('bonus');
-    else if (m.type === 'hop' || m.type === 'cmove' || m.type === 'cbonus') Sfx.sfx('hop');
+    else if (m.type === 'hop' || m.type === 'hop2' || m.type === 'shop' ||
+             m.type === 'cmove' || m.type === 'cbonus') Sfx.sfx('hop');
     else Sfx.sfx('move');
   }
 
@@ -154,10 +156,15 @@
     let msg;
     if (state.winner) return state.note || '';
     if (state.pending && canAct()) {
-      msg = 'Bonus step is mandatory - pick a glowing green tile.';
+      const pv = pieceAt(state.pending[0], state.pending[1]);
+      msg = E.isCannon(pv)
+        ? 'Cannon bonus step - it moves one tile straight left or down (Black: right or up). Click that tile.'
+        : 'Bonus step is mandatory - pick a glowing green tile.';
+    } else if (state.hop && canAct()) {
+      msg = 'Your turn.';              // the secret bonus hop stays hidden
     } else if (selected && isOwn(pieceAt(selected[0], selected[1]), state.turn) &&
                E.isCannon(pieceAt(selected[0], selected[1]))) {
-      msg = 'Cannon selected - to fire, drag it onto the exact tile of the red-ring target. Dropping it anywhere else never fires. It moves by itself only on the bridge or a hatched tile; anywhere else it must be pushed.';
+      msg = 'Cannon selected - no highlights. To fire, drag it onto the exact tile the target stands on; dropping it anywhere else never fires. It moves by itself only on the bridge or a hatched tile; anywhere else it must be pushed.';
     } else if (aiThinking) {
       msg = botName() + ' is thinking...';
     } else if (cfg.mode === 'hotseat') {
@@ -217,6 +224,19 @@
       return;
     }
 
+    // Secret bonus-hop window: dropping/clicking on the hop tile plays it
+    // silently, clicking the piece itself is a no-op, and anything else
+    // declines the hop and passes the turn.
+    if (state.hop) {
+      const legal = E.genMoves(state, state.turn);
+      const shop = legal.find(mv => mv.type === 'shop' && E.same(mv.to, [r, c]));
+      if (shop) { humanMove(shop); return; }
+      if (E.same(state.hop, [r, c])) return;
+      const skip = legal.find(mv => mv.type === 'skip');
+      if (skip) humanMove(skip);
+      return;
+    }
+
     const v = pieceAt(r, c);
 
     // clicking the selected piece again deselects it
@@ -256,8 +276,10 @@
   function humanMove(m) {
     const side = state.turn;
     const coachOn = cfg.mode === 'coach';
-    const info = (coachOn && m.type !== 'bonus') ? AI.analyzeMove(state, m) : null;
-    const predicted = coachOn ? Coach.checkPrediction(m) : false;
+    const noGrade = m.type === 'bonus' || m.type === 'cbonus' ||
+                    m.type === 'skip' || m.type === 'shop';
+    const info = (coachOn && !noGrade) ? AI.analyzeMove(state, m) : null;
+    const predicted = coachOn && !noGrade ? Coach.checkPrediction(m) : false;
 
     history.push(snapshot());
     playMoveSound(m);
@@ -382,6 +404,7 @@
       turn: state.turn === 'w' ? 'white' : 'black',
       pendingBonusFrom: state.pending ? E.tileCode(state.pending[0], state.pending[1]) : null,
       pendingIsCannon: !!(state.pending && E.isCannon(state.board[state.pending[0]][state.pending[1]])),
+      secretHopFrom: state.hop ? E.tileCode(state.hop[0], state.hop[1]) : null,
       winner: state.winner,
       lastMove: state.last ? { from: E.tileCode(...state.last.from), to: E.tileCode(...state.last.to) } : null,
       turnsWithoutCapture: state.stall,
@@ -445,7 +468,12 @@
   function showDragHints(from, legal) {
     const cell = boardEl.querySelector(`.cell[data-r="${from[0]}"][data-c="${from[1]}"]`);
     if (cell) cell.classList.add('sel');
+    // no circle guides whenever a cannon is involved, and the secret hop
+    // never shows hints either
+    const cnDrag = E.isCannon(pieceAt(from[0], from[1]));
     for (const m of legal) {
+      if (cnDrag || m.type === 'push' || m.type === 'shot' ||
+          m.type === 'shop' || m.type === 'skip') continue;
       const d = document.createElement('div');
       d.className = (m.cap ? 'ring' : 'dot')
         + (m.type === 'shot' ? ' shot' : '')

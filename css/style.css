@@ -108,7 +108,11 @@ body{
 .board{position:relative;width:100%;aspect-ratio:11/9;border-radius:8px;overflow:hidden}
 .cells,.pieces,.fx{position:absolute;inset:0}
 .cells{display:grid;grid-template-columns:repeat(11,1fr);grid-template-rows:repeat(9,1fr);z-index:1}
-.pieces{z-index:3;touch-action:none;-webkit-user-select:none;user-select:none}
+/* the pieces layer must not swallow clicks aimed at the tiles beneath it:
+   only the piece discs themselves are interactive, every empty tile keeps
+   receiving clicks (move targets, bonus tiles, the secret hop tile) */
+.pieces{z-index:3;pointer-events:none;touch-action:none;-webkit-user-select:none;user-select:none}
+.piece{pointer-events:auto}
 .fx{pointer-events:none;z-index:5}
 
 .cell{position:relative}
@@ -409,17 +413,12 @@ details.rules[open] summary::after{transform:rotate(-135deg)}
   .ov-card h2{font-size:26px}
 }
 
-/* ================= bridge & cannon spots on the normal checkerboard =================
+/* ================= bridge tiles on the normal checkerboard =================
    The board itself stays a plain checkered board. The bridge tiles get a
-   slightly deeper tone (pieces cross there sideways) and the tiles where a
-   cannon comes alive carry a dashed ring. */
+   slightly deeper tone (pieces cross there sideways). Cannon spots carry
+   no markers at all - no guides for the cannon. */
 .cell.play.bridge.dark{background:#6b9444}
 .cell.play.bridge.light{background:#dde1b8}
-.cell.play.cannonspot::before{
-  content:"";position:absolute;inset:12%;border-radius:50%;
-  border:2px dashed rgba(46,58,28,.32);pointer-events:none;
-}
-.cell.play.dark.cannonspot::before{border-color:rgba(255,255,255,.42)}
 
 /* ================= cannon piece: same circular chip, cannon icon in the middle ================= */
 .piece.cannon .piece-body::after{display:none}
@@ -428,11 +427,8 @@ details.rules[open] summary::after{transform:rotate(-135deg)}
 .piece.cannon.w .cn-icon{color:#3a3a34}
 .piece.cannon.b .cn-icon{color:#e6e6df;transform:scaleX(-1)}
 .piece.cannon.spent .piece-body{filter:grayscale(.55) brightness(.72)}
-.piece.cannon.armed .piece-body{
-  box-shadow:0 0 0 2px rgba(38,198,218,.85),0 3px 10px rgba(38,198,218,.35);
-  animation:armedPulse 1.3s ease-in-out infinite;
-}
-@keyframes armedPulse{0%,100%{box-shadow:0 0 0 2px rgba(38,198,218,.85),0 3px 10px rgba(38,198,218,.25)}50%{box-shadow:0 0 0 3px rgba(38,198,218,1),0 3px 14px rgba(38,198,218,.5)}}
+/* no selection ring, no armed ring - the cannon never shows highlights */
+.piece.cannon .piece-body.sel{box-shadow:none}
 
 /* ================= push arrow & shot reticle ================= */
 .fx .fx-tile{position:absolute}

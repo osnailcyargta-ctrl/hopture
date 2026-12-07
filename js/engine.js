@@ -6,11 +6,23 @@
    being pushed: a crew piece standing right beside it (same row or
    column, never diagonal) shoves it one tile and steps into its tile.
    While it stands on the bridge or a hatched tile it can move by itself
-   like a crew piece, and when a push drops it onto its own hatched
-   corner it also gets one bonus move - a normal move - in that same
-   turn. Each cannon fires once per game, straight ahead only (white
-   fires right, black fires left); the first body in the line is hit,
-   even your own, and cannon bodies can be hit too.
+   like a crew piece. Landing on its own hatched corner - by push or by
+   its own step - earns the mandatory bonus step in that same turn: the
+   same fixed step pair every piece gets (White straight left or down,
+   Black straight right or up), so the side simply moves twice.
+   Each cannon fires once per game, straight ahead only (white fires
+   right, black fires left); the first body in the line is hit, even
+   your own, and cannon bodies can be hit too.
+
+   Long hop (alternative movement): any piece may make ONE single hop
+   along a straight diagonal line over TWO enemy bodies, landing straight
+   behind the second one. One hop, not two hops in a row; nothing is
+   captured.
+
+   Secret rule (never shown in the rules page, never highlighted): right
+   after a bonus step off a hatched corner, the piece may leap one tile
+   vertically or horizontally over an adjacent body - an alternative
+   bonus movement, kept hidden like en passant.
    ========================================================================= */
 window.HoptureEngine = (function () {
   "use strict";
@@ -106,6 +118,18 @@ window.HoptureEngine = (function () {
     return !sp || sp === color;
   }
 
+  // Does the piece standing on (r,c) have at least one secret bonus hop
+  // (a vertical/horizontal leap over an adjacent body onto the empty tile
+  // beyond)? Decides whether the hidden hop window opens after a
+  // hatched-corner bonus step.
+  function secretHopExists(s, color, r, c) {
+    for (const [dr, dc] of ORTHO) {
+      if (!inPlay(r + dr, c + dc) || !s.board[r + dr][c + dc]) continue;
+      if (canLandOn(s, color, r + 2 * dr, c + 2 * dc)) return true;
+    }
+    return false;
+  }
+
   /* ---------------- state ---------------- */
 
   function newBoard() {
@@ -120,7 +144,7 @@ window.HoptureEngine = (function () {
     board[4][8] = cannon('b');
     board[8][8] = cannon('b');
     return { board, turn: 'w', kills: { w: [], b: [] }, winner: null, passes: 0,
-             last: null, note: '', stall: 0, coach: [], pending: null };
+             last: null, note: '', stall: 0, coach: [], pending: null, hop: null };
   }
 
   function cloneState(s) {
@@ -134,7 +158,8 @@ window.HoptureEngine = (function () {
       note: s.note,
       stall: s.stall,
       coach: s.coach.slice(),
-      pending: s.pending ? [...s.pending] : null
+      pending: s.pending ? [...s.pending] : null,
+      hop: s.hop ? [...s.hop] : null
     };
   }
 
@@ -148,21 +173,29 @@ window.HoptureEngine = (function () {
   /* ---------------- move generation ----------------
      Move: { from, to, cap, type }  types:
        step | hop | capture | bonus   - crew pieces (as before)
+       hop2                           - alternative movement: ONE single hop
+                                        over two enemy bodies lined up on a
+                                        straight diagonal (no capture)
        push                           - crew shoves its own cannon one tile;
                                         pusher and cannon both advance
                                         (m.cannon = { from, to })
        shot                           - cannon fires straight ahead once
        cmove                          - cannon's own move while it stands on
                                         the bridge or a hatched tile
-       cbonus                         - the cannon's bonus move: one normal
-                                        move in the same turn a push dropped
-                                        it onto its own hatched corner
+       cbonus                         - the cannon's bonus step: the same
+                                        fixed step pair as a crew bonus,
+                                        in the same turn it took the corner
+       shop                           - SECRET bonus hop: one vertical/
+                                        horizontal leap right after a
+                                        hatched-corner bonus step (never
+                                        advertised, never highlighted)
+       skip                           - decline the secret hop, pass the turn
      */
 
   // The cannon's own move set - exactly the crew move set: diagonal steps,
-  // bridge links, diagonal hops and hop-captures (a capture can hit a
-  // cannon too). Used while the cannon stands on the bridge or a hatched
-  // tile and for its bonus move after being pushed onto its own corner.
+  // bridge links, diagonal hops, hop-captures (a capture can hit a cannon
+  // too) and the long hop over two lined-up enemy bodies. Used while the
+  // cannon stands on the bridge or a hatched tile.
   function genCannonNormal(s, r, c, color, out, type) {
     for (const [dr, dc] of DIAG) {
       if (canLandOn(s, color, r + dr, c + dc)) {
@@ -192,6 +225,19 @@ window.HoptureEngine = (function () {
       if (!canLandOn(s, color, lr, lc)) continue;  // hop over own body (crew or cannon)
       out.push({ from: [r, c], to: [lr, lc], cap: null, type });
     }
+
+    // Alternative movement: ONE single hop over two enemy bodies lined up
+    // diagonally, landing straight behind the second one. Nothing dies.
+    // It keeps the passed type ('cmove') so applyMove routes it through
+    // the cannon branch and the cannon object survives.
+    for (const [dr, dc] of DIAG) {
+      const e1 = inPlay(r + dr, c + dc) ? s.board[r + dr][c + dc] : null;
+      const e2 = inPlay(r + 2 * dr, c + 2 * dc) ? s.board[r + 2 * dr][c + 2 * dc] : null;
+      if (!e1 || !e2 || pieceCol(e1) !== opp(color) || pieceCol(e2) !== opp(color)) continue;
+      if (canLandOn(s, color, r + 3 * dr, c + 3 * dc)) {
+        out.push({ from: [r, c], to: [r + 3 * dr, c + 3 * dc], cap: null, type });
+      }
+    }
   }
 
   function genCannonMoves(s, r, c, cn, out) {
@@ -217,24 +263,37 @@ window.HoptureEngine = (function () {
   }
 
   function genMoves(s, color) {
-    // Turn is continuing after a landing on a special tile: the bonus move
-    // is mandatory — there is no skip. If no bonus tile is open the side
-    // passes. For a crew piece the bonus is the fixed step pair; for a
-    // cannon pushed onto its own hatched corner the bonus is one normal
-    // move, right in this same turn.
+    // Pending bonus step (crew or cannon): both use the SAME fixed step
+    // pair - White steps straight left or down, Black straight right or
+    // up - exactly like every other bonus step. One tile onto an empty
+    // tile, no capture, no skipping. It happens right in this turn.
     if (s.pending) {
       const [pr, pc] = s.pending;
       const out = [];
-      const v = s.board[pr][pc];
-      if (isCannon(v)) {
-        genCannonNormal(s, pr, pc, v.col, out, 'cbonus');
-      } else {
-        for (const [dr, dc] of RULES.special[color].bonus) {
-          if (canLandOn(s, color, pr + dr, pc + dc)) {
-            out.push({ from: [pr, pc], to: [pr + dr, pc + dc], cap: null, type: 'bonus' });
-          }
+      const cn = isCannon(s.board[pr][pc]);
+      for (const [dr, dc] of RULES.special[color].bonus) {
+        if (canLandOn(s, color, pr + dr, pc + dc)) {
+          out.push({ from: [pr, pc], to: [pr + dr, pc + dc], cap: null,
+                     type: cn ? 'cbonus' : 'bonus' });
         }
       }
+      return out;
+    }
+
+    // Hidden bonus-hop window: right after a bonus step off a hatched
+    // corner the piece may leap one tile vertically or horizontally over
+    // an adjacent body instead of ending the turn. SECRET rule - never
+    // written in the rules page and never shown as a highlight.
+    if (s.hop) {
+      const [hr, hc] = s.hop;
+      const out = [];
+      for (const [dr, dc] of ORTHO) {
+        if (!inPlay(hr + dr, hc + dc) || !s.board[hr + dr][hc + dc]) continue;
+        if (canLandOn(s, color, hr + 2 * dr, hc + 2 * dc)) {
+          out.push({ from: [hr, hc], to: [hr + 2 * dr, hc + 2 * dc], cap: null, type: 'shop' });
+        }
+      }
+      out.push({ from: [hr, hc], to: [hr, hc], cap: null, type: 'skip' });
       return out;
     }
 
@@ -294,6 +353,18 @@ window.HoptureEngine = (function () {
           base.push({ from, to: [lr, lc], cap: null, type: 'hop' });
         }
 
+        // Alternative movement: ONE single hop over two enemy bodies lined
+        // up diagonally, landing straight behind the second one. One hop,
+        // not two hops in a row - and nothing is captured.
+        for (const [dr, dc] of DIAG) {
+          const e1 = inPlay(r + dr, c + dc) ? s.board[r + dr][c + dc] : null;
+          const e2 = inPlay(r + 2 * dr, c + 2 * dc) ? s.board[r + 2 * dr][c + 2 * dc] : null;
+          if (!e1 || !e2 || pieceCol(e1) !== enemy || pieceCol(e2) !== enemy) continue;
+          if (canLandOn(s, color, r + 3 * dr, c + 3 * dc)) {
+            base.push({ from, to: [r + 3 * dr, c + 3 * dc], cap: null, type: 'hop2' });
+          }
+        }
+
         // Rule 5: shove your own cannon. The pusher must stand directly
         // beside it - same row or column, never diagonally. Both advance:
         // the cannon slides one tile away from the pusher and the pusher
@@ -332,7 +403,37 @@ window.HoptureEngine = (function () {
   function applyMove(s, m) {
     const color = s.turn;
 
-    // A bonus step ends the turn (it is mandatory, there is no skip).
+    // SECRET bonus hop: one vertical/horizontal leap over an adjacent body,
+    // available only right after a bonus step off a hatched corner. Pure
+    // movement - nothing is captured - and it ends the turn.
+    if (m.type === 'shop') {
+      const n = cloneState(s);
+      n.note = '';
+      n.passes = 0;
+      n.hop = null;
+      n.pending = null;
+      const v = s.board[m.from[0]][m.from[1]];
+      n.board[m.from[0]][m.from[1]] = null;
+      n.board[m.to[0]][m.to[1]] = isCannon(v) ? { ...v } : v;
+      n.last = { from: m.from, to: m.to };
+      finishTurn(n, color, true);
+      n.turn = opp(color);
+      return n;
+    }
+
+    // Declining the secret hop ends the turn quietly.
+    if (m.type === 'skip') {
+      const n = cloneState(s);
+      n.note = '';
+      n.passes = 0;
+      n.hop = null;
+      finishTurn(n, color, true);
+      n.turn = opp(color);
+      return n;
+    }
+
+    // A bonus step ends the turn (it is mandatory, there is no skip) -
+    // unless the secret bonus-hop window opens behind it.
     if (m.type === 'bonus') {
       const n = cloneState(s);
       n.note = '';
@@ -341,7 +442,13 @@ window.HoptureEngine = (function () {
       n.board[m.to[0]][m.to[1]] = color;
       n.last = { from: m.from, to: m.to };
       n.pending = null;
-      n.turn = opp(color);
+      if (!n.winner && specialOwner(m.from[0], m.from[1]) === color &&
+          secretHopExists(n, color, m.to[0], m.to[1])) {
+        n.hop = [m.to[0], m.to[1]];       // hidden window, same turn
+        n.turn = color;
+      } else {
+        n.turn = opp(color);
+      }
       return n;
     }
 
@@ -416,10 +523,24 @@ window.HoptureEngine = (function () {
           if (countPieces(n, opp(color)) === 0) n.winner = color;
           else if (countPieces(n, color) === 0) n.winner = opp(color);
         }
-        n.turn = opp(color);
+        // Same secret window as the crew bonus step.
+        if (!n.winner && specialOwner(m.from[0], m.from[1]) === color &&
+            secretHopExists(n, color, m.to[0], m.to[1])) {
+          n.hop = [m.to[0], m.to[1]];
+          n.turn = color;
+        } else {
+          n.turn = opp(color);
+        }
       } else {
         finishTurn(n, color, !m.cap);
-        n.turn = opp(color);
+        // A cannon that walks onto its own hatched corner earns the same
+        // mandatory bonus step a crew piece would get - same turn.
+        if (!n.winner && specialOwner(m.to[0], m.to[1]) === color) {
+          n.pending = [m.to[0], m.to[1]];
+          n.turn = color;
+        } else {
+          n.turn = opp(color);
+        }
       }
       return n;
     }

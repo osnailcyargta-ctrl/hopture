@@ -51,7 +51,7 @@ window.HoptureCoach = (function () {
     lose: ["Kalah. Gapapa, cek review terus coba lagi."],
     draw: ["Seri. Mayan lah."],
     undo: ["Oke mundur, coba yang lain."],
-    pending: ["Lu di tile spesial, bonus step wajib. Pilih tile hijau."]
+    pending: ["Lu di tile spesial, bonus step wajib. Langsung jalanin bonus step-nya."]
   };
 
   const L_ARKA = {
@@ -75,7 +75,7 @@ window.HoptureCoach = (function () {
     lose: ["Kalah kali ini. Cek review di bawah buat belajar.", "GG, lawan kali ini lebih kuat. Coba lagi?"],
     draw: ["Seri. Lumayan lah.", "Seri, gak ada yang bisa maksa."],
     undo: ["Oke, kita mundur satu langkah. Coba yang lain.", "Undo dulu, pikir lagi ya."],
-    pending: ["Lu udah di tile spesial. Bonus step-nya wajib, jadi langsung pilih tile hijau yang nyala!", "Mendarat di tile spesial. Pilih salah satu tile hijau buat langkah bonus — ini gak bisa dilewatin."]
+    pending: ["Lu di tile spesial. Bonus step-nya wajib, langsung jalanin sekarang!", "Mendarat di tile spesial. Bonus step wajib - jalanin langsung, gak bisa dilewatin."]
   };
 
   const L_VEGA = {
@@ -99,7 +99,7 @@ window.HoptureCoach = (function () {
     lose: ["Kalah. Review di bawah."],
     draw: ["Seri."],
     undo: ["Mundur."],
-    pending: ["Bonus step wajib. Pilih tile hijau."]
+    pending: ["Bonus step wajib. Jalanin sekarang."]
   };
 
   const L_ARCH = {

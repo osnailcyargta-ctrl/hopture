@@ -135,10 +135,17 @@ window.HoptureUI = (function () {
       }
     }
 
-    // fx layer: move dots, capture rings, shot reticles, push arrows
+    // fx layer: move dots, capture rings, shot reticles, push arrows.
+    // No circle guides at all whenever a cannon is involved (its own moves,
+    // its shot reticle, the push arrow for its pusher) - and the secret
+    // bonus hop never shows a marker either.
     const fx = els.fx;
     fx.innerHTML = '';
+    const selPiece = sel ? state.board[sel[0]][sel[1]] : null;
+    const noGuides = E.isCannon(selPiece);
     for (const m of targets) {
+      if (noGuides || m.type === 'push' || m.type === 'shot' ||
+          m.type === 'shop' || m.type === 'skip') continue;
       if (m.type === 'shot') {
         // red reticle on the first body in the line (whoever it belongs to)
         const el = document.createElement('div');
