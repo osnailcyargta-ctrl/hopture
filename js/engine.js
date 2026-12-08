@@ -21,10 +21,12 @@
    cannon with a blocked tile ahead never has to stay stuck.
 
    Custom pieces (dev tool): pieces of kind 'custom' read their whole
-   behaviour from an interpreted definition (window.HoptureCustom):
-   movement kinds, capture directions and skills with a turn cooldown
-   and a real-time timer. They count as crew for the win condition and
-   can be captured like crew - unless a shield skill is running.
+   behaviour from a C-style script (the Hopture Piece Language, interpreted
+   by window.HoptureCustom): directions like Dir.Forward, movement primitives
+   step/jump/run/fly, capture rules and skills (teleport, spawn, swap,
+   strike, fire, shield) with turn cooldowns and real-time timers. A missing
+   definition degrades to plain diagonal steps so the piece can never
+   softlock the game.
 
    Long hop (secret alternative movement): any crew piece may make ONE
    single hop along a straight diagonal line over TWO enemy bodies,
@@ -155,7 +157,7 @@ window.HoptureEngine = (function () {
     board[4][8] = cannon('b');
     board[8][8] = cannon('b');
     return { board, turn: 'w', kills: { w: [], b: [] }, winner: null, passes: 0,
-             last: null, note: '', stall: 0, coach: [], pending: null };
+             last: null, note: '', stall: 0, coach: [], pending: null, turnNo: 0 };
   }
 
   function cloneState(s) {
@@ -168,6 +170,7 @@ window.HoptureEngine = (function () {
       last: s.last,
       note: s.note,
       stall: s.stall,
+      turnNo: s.turnNo || 0,
       coach: s.coach.slice(),
       pending: s.pending ? [...s.pending] : null
     };
@@ -271,120 +274,22 @@ window.HoptureEngine = (function () {
      cooldown. A missing definition degrades to plain diagonal steps so
      the piece can never softlock the game. */
 
+  // The whole behaviour of a custom piece lives in its Hopture Piece
+  // Language script (js/custom.js). Missing or broken script: degrade to
+  // plain diagonal steps so the piece can never softlock the game.
   function genCustomMoves(s, r, c, pc, out) {
-    const color = pc.col;
     const reg = (typeof window !== 'undefined' && window.HoptureCustom) || null;
     const def = reg ? reg.get(pc.def) : null;
-    const from = [r, c];
-
-    if (!def) {
+    if (!def || !def.ok) {
+      const color = pc.col;
       for (const [dr, dc] of DIAG) {
         if (canLandOn(s, color, r + dr, c + dc)) {
-          out.push({ from, to: [r + dr, c + dc], cap: null, type: 'step' });
+          out.push({ from: [r, c], to: [r + dr, c + dc], cap: null, type: 'step' });
         }
       }
       return;
     }
-
-    const dirsOf = d => (d === 'diag' ? DIAG : d === 'orth' ? ORTHO : ALL8);
-
-    for (const mv of def.moves) {
-      const dirs = dirsOf(mv.dirs);
-      if (mv.kind === 'step') {
-        for (const [dr, dc] of dirs) {
-          if (canLandOn(s, color, r + dr, c + dc)) {
-            out.push({ from, to: [r + dr, c + dc], cap: null, type: 'step' });
-          }
-        }
-      } else if (mv.kind === 'hop') {
-        for (const [dr, dc] of dirs) {
-          const jr = r + dr, jc = c + dc;
-          if (!inPlay(jr, jc) || s.board[jr][jc] === null) continue;
-          const lr = r + 2 * dr, lc = c + 2 * dc;
-          if (canLandOn(s, color, lr, lc)) {
-            out.push({ from, to: [lr, lc], cap: null, type: 'hop' });
-          }
-        }
-      } else if (mv.kind === 'slide') {
-        for (const [dr, dc] of dirs) {
-          for (let i = 1; i <= mv.n; i++) {
-            const tr = r + i * dr, tc = c + i * dc;
-            if (!inPlay(tr, tc)) break;
-            const v = s.board[tr][tc];
-            if (v === null) {
-              out.push({ from, to: [tr, tc], cap: null, type: 'slide' });
-              continue;
-            }
-            if (capturable(v, color)) {
-              out.push({ from, to: [tr, tc], cap: [tr, tc], type: 'slide' });
-            }
-            break;                       // the first body always stops the slide
-          }
-        }
-      }
-    }
-
-    // Hop-capture, the same shape as the crew capture (never cannons).
-    if (def.capture !== 'none') {
-      for (const [dr, dc] of dirsOf(def.capture)) {
-        const jr = r + dr, jc = c + dc;
-        if (!inPlay(jr, jc)) continue;
-        if (!capturable(s.board[jr][jc], color)) continue;
-        const lr = r + 2 * dr, lc = c + 2 * dc;
-        if (canLandOn(s, color, lr, lc)) {
-          out.push({ from, to: [lr, lc], cap: [jr, jc], type: 'capture' });
-        }
-      }
-    }
-
-    // Skills: usable while the piece's cooldown is at zero. blink and dash
-    // move the piece, snipe captures at range without moving, shield makes
-    // it uncapturable for `timer` real seconds.
-    def.skills.forEach((sk, si) => {
-      if ((pc.cd || 0) > 0) return;
-      if (sk.effect === 'blink') {
-        const R = sk.arg || 2;
-        for (let dr = -R; dr <= R; dr++) {
-          for (let dc = -R; dc <= R; dc++) {
-            if (!dr && !dc) continue;
-            if (canLandOn(s, color, r + dr, c + dc)) {
-              out.push({ from, to: [r + dr, c + dc], cap: null, type: 'skill', skill: si });
-            }
-          }
-        }
-      } else if (sk.effect === 'dash') {
-        const R = sk.arg || 3;
-        for (const [dr, dc] of ALL8) {
-          for (let i = 1; i <= R; i++) {
-            const tr = r + i * dr, tc = c + i * dc;
-            if (!inPlay(tr, tc)) break;
-            if (s.board[tr][tc] === null) {
-              out.push({ from, to: [tr, tc], cap: null, type: 'skill', skill: si });
-              continue;
-            }
-            break;
-          }
-        }
-      } else if (sk.effect === 'snipe') {
-        const R = sk.arg || 2;
-        for (const [dr, dc] of ALL8) {
-          for (let i = 1; i <= R; i++) {
-            const tr = r + i * dr, tc = c + i * dc;
-            if (!inPlay(tr, tc)) break;
-            const v = s.board[tr][tc];
-            if (v === null) continue;
-            if (capturable(v, color)) {
-              out.push({ from, to: from, cap: [tr, tc], type: 'skill', skill: si });
-            }
-            break;
-          }
-        }
-      } else if (sk.effect === 'shield') {
-        if (!isShielded(pc)) {
-          out.push({ from, to: from, cap: null, type: 'skill', skill: si });
-        }
-      }
-    });
+    reg.genMovesInto(s, r, c, pc, out);
   }
 
   function genMoves(s, color) {
@@ -530,6 +435,7 @@ window.HoptureEngine = (function () {
 
   function finishTurn(n, color, quiet) {
     tickCooldowns(n);
+    n.turnNo = (n.turnNo || 0) + 1;   // completed turns - read by scripts as `turn`
     n.stall = quiet ? n.stall + 1 : 0;
     if (countPieces(n, opp(color)) === 0) {
       n.winner = color;
@@ -623,30 +529,16 @@ window.HoptureEngine = (function () {
       return n;
     }
 
-    // Custom piece skill: blink / dash relocate the piece, snipe removes a
-    // piece at range without moving, shield wraps it for a few real
-    // seconds. Using a skill starts its cooldown.
+    // Custom piece skill: the script's actions execute in order - teleport
+    // / swap relocate or trade, strike / fire remove a target, spawn drops
+    // a copy, shield wraps the piece for real seconds. Using a skill
+    // starts its cooldown. All of it is handled by the language runtime.
     if (m.type === 'skill') {
       const n = cloneState(s);
       n.note = '';
       n.passes = 0;
-      const [fr, fc] = m.from;
-      const pc = { ...s.board[fr][fc] };
       const reg = (typeof window !== 'undefined' && window.HoptureCustom) || null;
-      const def = reg ? reg.get(pc.def) : null;
-      const sk = (def && def.skills[m.skill]) || null;
-      if (sk) pc.cd = (sk.cooldown || 0) + 1;
-      if (m.cap) {
-        const [cr, cc] = m.cap;
-        n.kills[color].push(pieceCol(s.board[cr][cc]));
-        n.board[cr][cc] = null;
-      }
-      n.board[fr][fc] = null;
-      n.board[m.to[0]][m.to[1]] = pc;
-      if (sk && sk.effect === 'shield') {
-        pc.shieldUntil = Date.now() + (sk.timer || sk.arg || 5) * 1000;
-      }
-      n.last = { from: m.from, to: m.to };
+      if (reg) reg.execSkill(n, m, color);
       finishTurn(n, color, !m.cap);
       n.turn = opp(color);
       return n;
@@ -700,10 +592,12 @@ window.HoptureEngine = (function () {
     }
 
     // Main crew move. Landing on your own special tile keeps the turn open
-    // for the mandatory bonus step.
+    // for the mandatory bonus step - crew only, a custom piece follows its
+    // own script and never earns the corner bonus.
+    const moved = s.board[m.from[0]][m.from[1]];
     const n = applyMainMove(s, m);
     n.pending = null;
-    if (!n.winner && specialOwner(m.to[0], m.to[1]) === color) {
+    if (!n.winner && !isCustom(moved) && specialOwner(m.to[0], m.to[1]) === color) {
       n.pending = [m.to[0], m.to[1]];
       n.turn = color;
     }
@@ -716,18 +610,22 @@ window.HoptureEngine = (function () {
     n.note = '';
     n.passes = 0;
 
+    // move the ACTUAL piece - a crew string or a custom piece object. Writing
+    // the bare color here would silently turn every custom piece into plain
+    // crew on its first normal move.
+    const v = s.board[m.from[0]][m.from[1]];
     n.board[m.from[0]][m.from[1]] = null;
     if (m.cap) {
       const [cr, cc] = m.cap;
       n.kills[color].push(pieceCol(n.board[cr][cc]));
       n.board[cr][cc] = null;
     }
-    n.board[m.to[0]][m.to[1]] = color;
+    n.board[m.to[0]][m.to[1]] = v;
 
     let finalTo = m.to;
     if (m.bonus) {
       n.board[m.to[0]][m.to[1]] = null;
-      n.board[m.bonus.to[0]][m.bonus.to[1]] = color;
+      n.board[m.bonus.to[0]][m.bonus.to[1]] = v;
       finalTo = m.bonus.to;
     }
 

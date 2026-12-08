@@ -780,3 +780,106 @@ body.dev-placing #board{cursor:crosshair}
   background:#1d1b19;border:1px solid var(--border);border-radius:8px;
   padding:10px;font-size:11.5px;line-height:1.5;overflow:auto;color:#d7d5d0;
 }
+
+/* =========================================================================
+   Custom controls - no native browser popup / checkbox anywhere.
+   ========================================================================= */
+
+/* ----- custom dropdown (replaces native <select> popups) ----- */
+.dd{position:relative;display:inline-block}
+.dd select{display:none}
+.dd-btn{
+  display:flex;align-items:center;justify-content:space-between;gap:10px;
+  min-width:132px;padding:7px 10px;border-radius:8px;cursor:pointer;
+  background:var(--btn);border:1px solid var(--border);
+  color:var(--ink);font:inherit;font-size:13px;
+}
+.dd-btn:hover{background:var(--btn-hi)}
+.dd-btn .dd-label{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:190px}
+.dd-btn svg{width:14px;height:14px;flex:none;stroke:var(--muted);fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;transition:transform .18s ease}
+.dd.open .dd-btn svg{transform:rotate(180deg)}
+.dd.disabled .dd-btn{opacity:.45;cursor:not-allowed}
+.dd-menu{
+  position:absolute;right:0;top:calc(100% + 6px);z-index:80;min-width:100%;
+  background:var(--panel-2);border:1px solid var(--border);border-radius:10px;
+  box-shadow:var(--shadow);padding:4px;display:none;
+}
+.dd.open .dd-menu{display:block;animation:ddIn .16s ease}
+@keyframes ddIn{from{opacity:0;transform:translateY(-4px) scale(.98)}to{opacity:1;transform:none}}
+.dd-opt{
+  display:block;width:100%;text-align:left;padding:7px 10px;border:0;border-radius:7px;
+  background:none;color:var(--ink-dim);font:inherit;font-size:13px;cursor:pointer;
+  white-space:nowrap;
+}
+.dd-opt:hover{background:var(--btn-hi);color:var(--ink)}
+.dd-opt.on{color:var(--green);font-weight:700}
+
+/* ----- the physical lever switch ----- */
+.lever{
+  position:relative;flex:none;width:32px;height:54px;border-radius:9px;padding:0;
+  border:1px solid #45413d;background:linear-gradient(180deg,#1f1d1b,#312e2b);
+  box-shadow:inset 0 2px 8px rgba(0,0,0,.55);cursor:pointer;
+  transition:border-color .2s ease,background .2s ease;
+}
+.lever .arm{
+  position:absolute;left:50%;top:31px;width:16px;height:19px;border-radius:5px;
+  transform:translateX(-50%);
+  background:linear-gradient(180deg,#8f8d88,#5a5854);
+  box-shadow:0 1px 3px rgba(0,0,0,.65),inset 0 1px 0 rgba(255,255,255,.35);
+  transition:top .16s cubic-bezier(.3,1.5,.4,1),background .2s ease;
+}
+.lever:hover{border-color:#5a564f}
+.lever:active .arm{height:21px}
+.lever[aria-pressed="true"]{
+  border-color:var(--green-dark);
+  background:linear-gradient(180deg,#2a3518,#1f2a12);
+}
+.lever[aria-pressed="true"] .arm{
+  top:5px;
+  background:linear-gradient(180deg,#b7dd7d,#5d8a33);
+  box-shadow:0 1px 3px rgba(0,0,0,.6),0 0 8px rgba(129,182,76,.45),inset 0 1px 0 rgba(255,255,255,.4);
+}
+
+/* ----- small custom toggle (replaces native checkboxes) ----- */
+.swt{
+  position:relative;flex:none;width:42px;height:22px;border-radius:11px;padding:0;
+  border:1px solid #45413d;background:#1f1d1b;cursor:pointer;
+  transition:background .2s ease,border-color .2s ease;
+}
+.swt .knob{
+  position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;
+  background:linear-gradient(180deg,#d7d5d0,#8f8d88);
+  box-shadow:0 1px 3px rgba(0,0,0,.6);
+  transition:left .18s cubic-bezier(.3,1.4,.4,1),background .2s ease;
+}
+.swt:hover{border-color:#5a564f}
+.swt[aria-pressed="true"]{background:var(--green-dark);border-color:var(--green)}
+.swt[aria-pressed="true"] .knob{
+  left:22px;
+  background:linear-gradient(180deg,#d3ecab,#95c96a);
+}
+
+/* ----- template menu in the piece maker ----- */
+.mk-right{position:relative}
+.tpl-menu{
+  position:absolute;z-index:90;min-width:180px;display:none;
+  background:var(--panel-2);border:1px solid var(--border);border-radius:10px;
+  box-shadow:var(--shadow);padding:4px;
+}
+.tpl-menu.open{display:block;animation:ddIn .16s ease}
+.tpl-menu button{
+  display:flex;align-items:center;gap:10px;width:100%;text-align:left;
+  padding:7px 10px;border:0;border-radius:7px;background:none;
+  color:var(--ink-dim);font:inherit;font-size:13px;cursor:pointer;
+}
+.tpl-menu button:hover{background:var(--btn-hi);color:var(--ink)}
+.tpl-menu button b{color:var(--ink);font-weight:700}
+.tpl-menu button:hover b{color:var(--green)}
+.tpl-ic{width:22px;height:22px;flex:none;display:inline-block}
+.tpl-ic svg{width:100%;height:100%;display:block}
+
+/* code editor reads like code */
+#mkCode{
+  font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
+  font-size:12.5px;line-height:1.55;tab-size:4;
+}

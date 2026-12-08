@@ -98,7 +98,7 @@ window.HoptureUI = (function () {
     const sel = state.pending || ctx.selected;
     const targets = sel ? ctx.legal.filter(m => same(m.from, sel)) : [];
     const movableKeys = new Set(ctx.legal.map(m => tkey(m.from)));
-    const targetKeys = new Set(targets.map(m => tkey(m.to)));
+    const targetKeys = new Set(targets.map(m => tkey(m.spawn ? m.spawn : m.to)));
     const capKeys = new Set(targets.filter(m => m.cap).map(m => tkey(m.cap)));
     const destKeys = new Set(targets.filter(m => m.type === 'push' && m.cannon).map(m => tkey(m.cannon.to)));
 
@@ -182,14 +182,17 @@ window.HoptureUI = (function () {
         continue;
       }
       if (m.type === 'skill') {
-        // custom piece skills: purple ring on the snipe target / on a
-        // shielded piece, purple dot on a blink or dash landing tile
+        // custom piece skills: purple ring on a strike/fire/swap target,
+        // purple dot on a teleport landing tile or on the tile a clone
+        // (spawn) will drop onto
+        const isSpawn = !!m.spawn;
+        const spot = isSpawn ? m.spawn : (m.cap || m.to);
+        const stays = spot[0] === m.from[0] && spot[1] === m.from[1];
         const el = document.createElement('div');
-        el.className = (m.cap || m.to[0] === m.from[0] && m.to[1] === m.from[1])
-          ? 'ring skill' : 'dot skill';
+        el.className = (m.cap || (stays && !isSpawn)) ? 'ring skill' : 'dot skill';
         el.style.width = `calc(100%/${COLS})`;
         el.style.height = `calc(100%/${ROWS})`;
-        setPos(el, m.cap ? m.cap[0] : m.to[0], m.cap ? m.cap[1] : m.to[1]);
+        setPos(el, spot[0], spot[1]);
         fx.appendChild(el);
         continue;
       }
@@ -659,12 +662,14 @@ window.HoptureUI = (function () {
     if (sb) {
       sb.style.display = cfg.mode === 'sandbox' ? '' : 'none';
       if (ctx.sandbox) {
-        const modeSel = document.getElementById('sbMode');
-        if (modeSel) modeSel.value = ctx.sandbox.mode;
-        const nd = document.getElementById('sbNoDraw');
-        if (nd) nd.checked = !!ctx.sandbox.noDraw;
-        const ne = document.getElementById('sbNoEnd');
-        if (ne) ne.checked = !!ctx.sandbox.noEnd;
+        // the two levers and the two toggles are plain buttons driven by
+        // aria-pressed - keep them in step with the config every render
+        const states = { sbLegal: ctx.sandbox.legal, sbIllegal: ctx.sandbox.illegal,
+                         sbNoDraw: ctx.sandbox.noDraw, sbNoEnd: ctx.sandbox.noEnd };
+        for (const [id, on] of Object.entries(states)) {
+          const b = document.getElementById(id);
+          if (b) b.setAttribute('aria-pressed', on ? 'true' : 'false');
+        }
         const del = document.getElementById('sbDelete');
         if (del) {
           del.textContent = ctx.sandbox.deleteMode ? 'Delete: ON' : 'Delete: off';
@@ -920,6 +925,74 @@ window.HoptureUI = (function () {
     if (arrowGroup) arrowGroup.innerHTML = '';
   }
 
+  /* ---------------- custom dropdown ---------------- */
+
+  // Replaces a native <select> with a fully custom-styled dropdown: the
+  // native element stays in place (hidden) as the source of truth, so all
+  // existing value/option logic and 'change' listeners keep working. No
+  // browser-default popup ever opens.
+  function customSelect(selectEl) {
+    if (!selectEl || selectEl.dataset.ddBound) return;
+    selectEl.dataset.ddBound = '1';
+
+    const wrap = document.createElement('div');
+    wrap.className = 'dd';
+    selectEl.parentNode.insertBefore(wrap, selectEl);
+
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'dd-btn';
+    const label = document.createElement('span');
+    label.className = 'dd-label';
+    const chev = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    chev.setAttribute('viewBox', '0 0 24 24');
+    chev.innerHTML = '<polyline points="6 9 12 15 18 9"/>';
+    btn.append(label, chev);
+
+    const menu = document.createElement('div');
+    menu.className = 'dd-menu';
+    wrap.append(btn, menu, selectEl);
+
+    const rebuild = () => {
+      menu.innerHTML = '';
+      for (const o of selectEl.options) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'dd-opt' + (o.selected ? ' on' : '');
+        b.textContent = o.textContent;
+        b.addEventListener('click', () => {
+          selectEl.value = o.value;
+          close();
+          syncLabel();
+          selectEl.dispatchEvent(new Event('change', { bubbles: true }));
+        });
+        menu.appendChild(b);
+      }
+    };
+    const syncLabel = () => {
+      const o = selectEl.selectedOptions[0];
+      label.textContent = o ? o.textContent : '';
+      [...menu.children].forEach((b, i) => {
+        const opt = selectEl.options[i];
+        if (opt) b.classList.toggle('on', opt.selected);
+      });
+      wrap.classList.toggle('disabled', selectEl.disabled);
+    };
+    const open = () => { if (selectEl.disabled) return; rebuild(); syncLabel(); wrap.classList.add('open'); };
+    const close = () => wrap.classList.remove('open');
+
+    btn.addEventListener('click', e => {
+      e.stopPropagation();
+      wrap.classList.contains('open') ? close() : open();
+    });
+    document.addEventListener('click', e => { if (!wrap.contains(e.target)) close(); });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
+    // the option list can be rebuilt elsewhere (dev panel refresh)
+    new MutationObserver(() => { syncLabel(); if (wrap.classList.contains('open')) rebuild(); })
+      .observe(selectEl, { childList: true, attributes: true });
+    syncLabel();
+  }
+
   /* ---------------- master render ---------------- */
 
   function render(state, ctx) {
@@ -932,6 +1005,6 @@ window.HoptureUI = (function () {
 
   return {
     init, render, tileFromPoint, placeTile: setPos, SYM, SYM_ORDER,
-    addArrow, previewArrow, commitArrow, clearArrows
+    addArrow, previewArrow, commitArrow, clearArrows, customSelect
   };
 })();

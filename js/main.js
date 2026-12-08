@@ -17,7 +17,7 @@
   const boardEl = $('board');
 
   let cfg = { mode: 'bot', side: 'w', level: 'medium', coachId: 'arka', prevMode: 'bot',
-              sandbox: { mode: 'both', noDraw: true, noEnd: true, deleteMode: false },
+              sandbox: { legal: true, illegal: true, noDraw: true, noEnd: true, deleteMode: false },
               bvb: { w: 400, b: 400, running: false } };
   let state = null;
   let history = [];            // { snap, logLen } snapshots for undo
@@ -149,6 +149,7 @@
       const def = (pv && window.HoptureCustom) ? window.HoptureCustom.get(pv.def) : null;
       const sk = (def && def.skills && def.skills[m.skill]) || null;
       let t = E.tileCode(m.from[0], m.from[1]) + ' ' + (sk ? sk.name : 'skill');
+      if (m.spawn) t += ' spawns ' + E.tileCode(m.spawn[0], m.spawn[1]);
       if (m.cap) t += ' ' + E.tileCode(m.cap[0], m.cap[1]) + ' x';
       return t;
     }
@@ -169,7 +170,7 @@
     if (m.type === 'skill') { Sfx.sfx(m.cap ? 'capture' : 'bonus'); return; }
     if (m.cap) Sfx.sfx('capture');
     else if (m.type === 'bonus' || m.bonus) Sfx.sfx('bonus');
-    else if (m.type === 'hop' || m.type === 'hop2' ||
+    else if (m.type === 'hop' || m.type === 'hop2' || m.type === 'jump' ||
              m.type === 'cmove' || m.type === 'cbonus') Sfx.sfx('hop');
     else Sfx.sfx('move');
   }
@@ -185,9 +186,11 @@
     if (state.winner) return state.note || '';
     if (cfg.mode === 'sandbox') {
       if (cfg.sandbox.deleteMode) return 'SANDBOX - click any piece to delete it.';
-      const label = { legal: 'legal moves only', illegal: 'FREE moves - anything goes',
-                      both: 'legal + free (illegal) moves',
-                      off: 'moves off - add / delete only' }[cfg.sandbox.mode] || '';
+      const parts = [];
+      if (cfg.sandbox.legal) parts.push('legal');
+      if (cfg.sandbox.illegal) parts.push('free (illegal)');
+      const label = parts.length ? parts.join(' + ') + ' moves'
+                                 : 'moves off - add / delete only';
       return 'SANDBOX - ' + label + (selected ? ' - drag anywhere.' : ' - pick any piece.');
     }
     if (cfg.mode === 'bvb') {
@@ -224,8 +227,11 @@
     if (state.winner || !isHumanTurn()) {
       legal = [];
     } else if (cfg.mode === 'sandbox') {
-      // sandbox: every piece on the board is selectable and movable
-      legal = E.genMoves(state, 'w').concat(E.genMoves(state, 'b'));
+      // sandbox: every piece is selectable and movable - but only the move
+      // kinds whose lever is flipped on actually generate
+      legal = cfg.sandbox.legal
+        ? E.genMoves(state, 'w').concat(E.genMoves(state, 'b'))
+        : [];
     } else {
       legal = E.genMoves(state, state.turn);
     }
@@ -291,6 +297,7 @@
       const mine = legal.filter(mv => E.same(mv.from, selected));
       // cannon shots are drag-only: clicking the target never fires
       let m = mine.find(mv => mv.type !== 'shot' && E.same(mv.to, [r, c]));
+      if (!m) m = mine.find(mv => mv.spawn && E.same(mv.spawn, [r, c]));   // skill spawn drop
       if (!m) m = mine.find(mv => mv.cap && mv.type !== 'shot' && E.same(mv.cap, [r, c]));
       if (!m) m = mine.find(mv => mv.type === 'push' && mv.cannon && E.same(mv.cannon.to, [r, c]));
       if (m) {
@@ -400,20 +407,21 @@
       if (pieceAt(r, c)) removePiece(r, c);
       return;
     }
-    if (cfg.sandbox.mode === 'off') { selected = null; render(); return; }
+    if (!cfg.sandbox.legal && !cfg.sandbox.illegal) { selected = null; render(); return; }
     if (!E.inPlay(r, c)) return;
     const selV = selected ? pieceAt(selected[0], selected[1]) : null;
     if (!selV) { selectSandbox(r, c); return; }
     if (E.same(selected, [r, c])) { selected = null; render(); return; }
     const col = E.pieceCol(selV);
-    const legal = cfg.sandbox.mode === 'illegal' ? [] :
-      E.genMoves(state, col).filter(m => E.same(m.from, selected));
+    const legal = cfg.sandbox.legal ?
+      E.genMoves(state, col).filter(m => E.same(m.from, selected)) : [];
     let m = legal.find(mv => mv.cap && E.same(mv.cap, [r, c]));
     if (!m) m = legal.find(mv => E.same(mv.to, [r, c]) && !E.same(mv.from, mv.to));
+    if (!m) m = legal.find(mv => mv.spawn && E.same(mv.spawn, [r, c]));
     if (!m) m = legal.find(mv => mv.type === 'push' && mv.cannon && E.same(mv.cannon.to, [r, c]));
     if (m) { sandboxExecute(m); return; }
     const tv = pieceAt(r, c);
-    if (cfg.sandbox.mode !== 'legal' &&
+    if (cfg.sandbox.illegal &&
         (!tv || E.pieceCol(tv) !== col)) {
       sandboxIllegal(selected, [r, c]);       // empty tile or enemy: free move
       return;
@@ -687,7 +695,9 @@
       d.style.width = `calc(100%/${E.COLS})`;
       d.style.height = `calc(100%/${E.ROWS})`;
       d.classList.add('draghint');
-      const pos = m.type === 'shot' ? m.cap : (m.type === 'push' ? m.cannon.to : m.to);
+      const pos = m.type === 'shot' ? m.cap
+                : (m.type === 'push' && m.cannon) ? m.cannon.to
+                : (m.spawn ? m.spawn : m.to);
       UI.placeTile(d, pos[0], pos[1]);
       els.fx.appendChild(d);
     }
@@ -716,13 +726,13 @@
 
     let legal = [];
     if (cfg.mode === 'sandbox') {
-      if (cfg.sandbox.deleteMode || cfg.sandbox.mode === 'off') return;
+      if (cfg.sandbox.deleteMode || (!cfg.sandbox.legal && !cfg.sandbox.illegal)) return;
       if (!v || !E.pieceCol(v)) return;
-      if (cfg.sandbox.mode !== 'illegal') {
+      if (cfg.sandbox.legal) {
         legal = E.genMoves(state, E.pieceCol(v)).filter(m => E.same(m.from, from));
       }
-      // legal-only needs a legal target; both/illegal let anything drag
-      if (cfg.sandbox.mode === 'legal' && !legal.length) return;
+      // legal-only needs a legal target; with free moves on anything drags
+      if (cfg.sandbox.legal && !cfg.sandbox.illegal && !legal.length) return;
     } else {
       if (!isOwn(v, state.turn)) return;
       legal = E.genMoves(state, state.turn).filter(m => E.same(m.from, from));
@@ -747,6 +757,7 @@
     const t = UI.tileFromPoint(e.clientX, e.clientY);
     const valid = t && drag.legal.some(m => E.same(m.to, t) ||
                   (m.cap && E.same(m.cap, t)) ||
+                  (m.spawn && E.same(m.spawn, t)) ||
                   (m.type === 'push' && m.cannon && E.same(m.cannon.to, t)));
     clearCellHov();
     if (valid) {
@@ -792,8 +803,7 @@
       // sandbox fallback: the drop was not a legal move - if free moves are
       // on, the piece simply goes there anyway (capturing whatever sits on
       // the target). Dropping on an own piece switches selection instead.
-      if (cfg.mode === 'sandbox' && cfg.sandbox.mode !== 'off' &&
-          cfg.sandbox.mode !== 'legal' && E.inPlay(t[0], t[1])) {
+      if (cfg.mode === 'sandbox' && cfg.sandbox.illegal && E.inPlay(t[0], t[1])) {
         const tv = pieceAt(t[0], t[1]);
         const col = E.pieceCol(pieceAt(d.from[0], d.from[1]));
         if (!tv || E.pieceCol(tv) !== col) { sandboxIllegal(d.from, t); return; }
@@ -873,16 +883,27 @@
   $('copyBtn').addEventListener('click', copyState);
   $('endUndoBtn').addEventListener('click', undo);
 
-  /* ---------------- sandbox sidebar card ---------------- */
+  /* ---------------- sandbox sidebar card ----------------
+     Two physical lever switches (legal / free moves) flip independently and
+     two smaller toggles kill the draw limit / the game-over check. */
 
   const sbCard = $('sandboxCard');
   if (sbCard) {
-    $('sbMode').addEventListener('change', e =>
-      window.HoptureMain.sandbox.set({ mode: e.target.value }));
-    $('sbNoDraw').addEventListener('change', e =>
-      window.HoptureMain.sandbox.set({ noDraw: e.target.checked }));
-    $('sbNoEnd').addEventListener('change', e =>
-      window.HoptureMain.sandbox.set({ noEnd: e.target.checked }));
+    const SB_KEYS = { sbLegal: 'legal', sbIllegal: 'illegal', sbNoDraw: 'noDraw', sbNoEnd: 'noEnd' };
+    const syncSbControls = () => {
+      for (const [id, key] of Object.entries(SB_KEYS)) {
+        const b = $(id);
+        if (b) b.setAttribute('aria-pressed', cfg.sandbox[key] ? 'true' : 'false');
+      }
+    };
+    for (const [id, key] of Object.entries(SB_KEYS)) {
+      $(id).addEventListener('click', () => {
+        window.HoptureMain.sandbox.set({ [key]: !cfg.sandbox[key] });
+        syncSbControls();                       // cfg was just patched by set()
+        Sfx.sfx('select');
+      });
+    }
+    syncSbControls();
     $('sbDelete').addEventListener('click', () =>
       window.HoptureMain.sandbox.set({ deleteMode: !cfg.sandbox.deleteMode }));
     $('sbAdd').addEventListener('click', () => {
@@ -920,6 +941,11 @@
     },
     refresh: () => render()
   };
+
+  // replace the two remaining native selects with custom dropdowns - no
+  // browser-default popup anywhere on the page
+  UI.customSelect(els.difficulty);
+  UI.customSelect($('devAddType'));
 
   const rulesLink = document.getElementById('navRules');
   const rulesPanel = document.getElementById('rulesPanel');

@@ -241,12 +241,53 @@ window.HoptureDev = (function () {
 
   /* ================= maker: code ================= */
 
+  // the templates dropdown (no native popup)
+  let tplMenu = null;
+
+  function closeTplMenu() {
+    if (tplMenu) { tplMenu.remove(); tplMenu = null; }
+  }
+
+  function openTplMenu(anchor) {
+    closeTplMenu();
+    tplMenu = document.createElement('div');
+    tplMenu.className = 'tpl-menu open';
+    for (const t of C.TEMPLATES) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      const ic = document.createElement('span');
+      ic.className = 'tpl-ic';
+      ic.innerHTML = C.iconSVG(t.icon);
+      const nm = document.createElement('b');
+      nm.textContent = t.name;
+      b.append(ic, nm);
+      b.addEventListener('click', () => {
+        $('mkCode').value = t.code;
+        icon = t.icon.map(s => ({ ...s }));
+        selIdx = -1;
+        editingId = null;
+        closeTplMenu();
+        validateCode();
+        renderIcon();
+        $('mkStatus').textContent = 'Loaded the "' + t.name + '" template - tweak it, then Save piece.';
+        $('mkStatus').className = 'mk-status';
+      });
+      tplMenu.appendChild(b);
+    }
+    anchor.parentNode.appendChild(tplMenu);
+    const r = anchor.getBoundingClientRect();
+    tplMenu.style.left = Math.max(6, r.left - 120) + 'px';
+    tplMenu.style.top = (r.bottom + window.scrollY + 6) + 'px';
+  }
+
+  const ANIM_PASCAL = s => s ? s[0].toUpperCase() + s.slice(1) : s;
+
   function setAnim(name) {
     const ta = $('mkCode');
     const lines = ta.value.split(/\r?\n/);
-    const i = lines.findIndex(l => /^anim\s+\w+\s*$/i.test(l.trim()));
-    if (i >= 0) lines[i] = 'anim ' + name;
-    else lines.splice(0, 0, 'anim ' + name);
+    const i = lines.findIndex(l => /^anim\s*=\s*Anim\.\w+\s*;\s*$/.test(l.trim()));
+    if (i >= 0) lines[i] = 'anim = Anim.' + ANIM_PASCAL(name) + ';';
+    else lines.splice(0, 0, 'anim = Anim.' + ANIM_PASCAL(name) + ';');
     ta.value = lines.join('\n');
     validateCode();
   }
@@ -259,7 +300,8 @@ window.HoptureDev = (function () {
         `<div class="mk-err">line ${e.line}: ${e.msg}</div>`).join('');
     } else {
       box.innerHTML = '<div class="mk-ok">Looks good - ' +
-        res.def.moves.length + ' move(s), ' + res.def.skills.length + ' skill(s).</div>';
+        res.def.moves.length + ' move rule(s), ' + res.def.captures.length +
+        ' capture rule(s), ' + res.def.skills.length + ' skill(s).</div>';
     }
     return res;
   }
@@ -270,25 +312,10 @@ window.HoptureDev = (function () {
     editingId = id;
     icon = (def.icon || []).map(s => ({ ...s }));
     selIdx = -1;
-    $('mkName').value = def.name;
-    $('mkCode').value = defToCode(def);
+    $('mkCode').value = def.code || '';
     showTab('maker');
     validateCode();
     renderIcon();
-  }
-
-  function defToCode(def) {
-    const lines = ['name ' + def.name, 'anim ' + def.anim, ''];
-    for (const mv of def.moves) lines.push('move ' + mv.kind + ' ' + mv.dirs + (mv.n > 1 ? ' ' + mv.n : ''));
-    lines.push('capture ' + (def.capture || 'all'));
-    for (const sk of def.skills || []) {
-      const parts = ['cooldown ' + (sk.cooldown || 0)];
-      if (sk.timer) parts.push('timer ' + sk.timer);
-      parts.push('anim ' + sk.anim);
-      parts.push('effect ' + sk.effect + (sk.effect !== 'shield' && sk.effect !== 'none' ? ' ' + (sk.arg || 2) : ''));
-      lines.push('skill ' + sk.name + ' { ' + parts.join(', ') + ' }');
-    }
-    return lines.join('\n');
   }
 
   function saveMaker() {
@@ -299,13 +326,12 @@ window.HoptureDev = (function () {
       return;
     }
     const def = res.def;
-    def.id = editingId || C.newId();
-    def.icon = icon.map(s => ({ ...s }));
-    const name = $('mkName').value.trim();
-    if (name) def.name = name.slice(0, 18);
-    C.save(def);
-    editingId = def.id;
-    $('mkStatus').textContent = 'Saved "' + def.name + '" - it is now in the Pieces tab.';
+    const rec = { id: editingId || C.newId(), name: def.name, anim: def.anim,
+                  moves: def.moves, captures: def.captures, skills: def.skills,
+                  ok: def.ok, code: $('mkCode').value, icon: icon.map(s => ({ ...s })) };
+    C.save(rec);
+    editingId = rec.id;
+    $('mkStatus').textContent = 'Saved "' + rec.name + '" - it is now in the Pieces tab.';
     $('mkStatus').className = 'mk-status good';
     refreshAddList();
     refreshCustomList();
@@ -420,17 +446,15 @@ window.HoptureDev = (function () {
     $('mkCode').addEventListener('input', validateCode);
     document.querySelectorAll('#mkAnims button').forEach(b =>
       b.addEventListener('click', () => setAnim(b.dataset.anim)));
-    $('mkExample').addEventListener('click', () => {
-      $('mkCode').value = C.defaultCode();
-      $('mkName').value = 'Ninja';
-      if (!icon.length) {
-        icon = [{ type: 'circle', x: 50, y: 50, s: 60, rot: 0, color: '#9b7cf5' },
-                { type: 'triangle', x: 50, y: 50, s: 36, rot: 0, color: '#f7c631' }];
-      }
-      editingId = null;
-      validateCode();
-      renderIcon();
+    $('mkExample').addEventListener('click', e => {
+      e.stopPropagation();
+      if (tplMenu) closeTplMenu();
+      else openTplMenu($('mkExample'));
     });
+    document.addEventListener('click', e => {
+      if (tplMenu && !tplMenu.contains(e.target) && e.target !== $('mkExample')) closeTplMenu();
+    });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') closeTplMenu(); });
     $('mkSave').addEventListener('click', saveMaker);
 
     // sandbox tab

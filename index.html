@@ -10,7 +10,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@600;700;800&family=Noto+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="css/style.css?v=20261208" />
+<link rel="stylesheet" href="css/style.css?v=20261209" />
 </head>
 <body>
 
@@ -228,22 +228,24 @@
 
     <div id="sandboxCard" class="card" style="display:none">
       <div class="card-title">Sandbox</div>
-      <div class="rowline"><span>Moves</span>
-        <select id="sbMode">
-          <option value="legal">Legal only</option>
-          <option value="illegal">Illegal only</option>
-          <option value="both" selected>Legal + illegal</option>
-          <option value="off">All off</option>
-        </select>
+      <div class="rowline"><span>Legal moves</span>
+        <button id="sbLegal" class="lever" type="button" aria-pressed="true" title="Legal moves on / off"><span class="arm"></span></button>
       </div>
-      <label class="rowline chk"><input type="checkbox" id="sbNoDraw" checked> No draw limit</label>
-      <label class="rowline chk"><input type="checkbox" id="sbNoEnd" checked> No game over</label>
+      <div class="rowline"><span>Free (illegal) moves</span>
+        <button id="sbIllegal" class="lever" type="button" aria-pressed="true" title="Free moves on / off"><span class="arm"></span></button>
+      </div>
+      <div class="rowline"><span>No draw limit</span>
+        <button id="sbNoDraw" class="swt" type="button" aria-pressed="true" title="No draw limit"><span class="knob"></span></button>
+      </div>
+      <div class="rowline"><span>No game over</span>
+        <button id="sbNoEnd" class="swt" type="button" aria-pressed="true" title="No game over"><span class="knob"></span></button>
+      </div>
       <div class="btnrow">
         <button id="sbAdd" class="btn">Add piece</button>
         <button id="sbDelete" class="btn">Delete: off</button>
         <button id="sbExit" class="btn">Exit sandbox</button>
       </div>
-      <div class="muted tinyhint">Free editing: move anything anywhere, right-click still draws arrows, Esc cancels placing.</div>
+      <div class="muted tinyhint">Flip the levers: legal and free moves switch independently - both off freezes the board. Right-click still draws arrows, Esc cancels placing.</div>
     </div>
 
     <details class="card rules" id="rulesPanel">
@@ -319,13 +321,10 @@
             </div>
           </div>
           <div class="mk-right">
-            <div class="rowline"><span>Name</span>
-              <input id="mkName" maxlength="18" placeholder="Ninja" style="width:150px">
-            </div>
-            <div class="card-title">Behaviour code</div>
-            <textarea id="mkCode" rows="12" spellcheck="false"></textarea>
+            <div class="card-title">Behaviour code - Hopture Piece Language</div>
+            <textarea id="mkCode" rows="14" spellcheck="false"></textarea>
             <div id="mkErrors" class="mk-errors"></div>
-            <div class="card-title gap">Skill animation (click to set the global anim)</div>
+            <div class="card-title gap">Default animation (writes the anim line)</div>
             <div id="mkAnims" class="mk-anims">
               <button data-anim="sparkle">sparkle</button><button data-anim="flash">flash</button>
               <button data-anim="pulse">pulse</button><button data-anim="shake">shake</button>
@@ -333,22 +332,58 @@
               <button data-anim="glow">glow</button><button data-anim="burst">burst</button>
             </div>
             <div class="btnrow" style="margin-top:10px">
-              <button id="mkExample" class="btn">Example</button>
+              <button id="mkExample" class="btn">Templates</button>
               <button id="mkSave" class="btn primary">Save piece</button>
             </div>
             <div id="mkStatus" class="mk-status"></div>
             <details class="mk-help">
-              <summary>Syntax help</summary>
-              <pre>name Ninja
-anim pulse
+              <summary>Syntax help - C style, one piece per script</summary>
+              <pre>piece Ninja
+{
+    anim = Anim.Pulse;            // default animation (8 choices)
 
-move step diag 1     # step | hop | slide
-capture all          # diag | orth | all | none
-move slide orth 3
+    move
+    {
+        step(Dir.Forward);        // walk 1 tile
+        jump(Dir.Diag);           // leap over an adjacent body, land behind
+        run(Dir.Left, 3);         // run up to 3, stops at the first body
+        fly(Dir.Any, 2);          // pass THROUGH bodies, land within 2
+        if (turn >= 5) { run(Dir.Forward, 6); }
+    }
 
-skill Blink { cooldown 4, anim burst, effect blink 2 }
-skill Guard { cooldown 6, timer 8, anim glow, effect shield }</pre>
-              <p>dirs: <b>diag</b> / <b>orth</b> / <b>all</b>. effects: <b>blink</b> range, <b>dash</b> n, <b>snipe</b> range, <b>shield</b> (timer = seconds). cooldown counts turns.</p>
+    capture
+    {
+        jump(Dir.Any);            // hop over an enemy, land behind it
+        reach(Dir.Diag, 2);       // chess style: land ON the first enemy
+        strike(Dir.Forward, 3);   // shoot the first enemy, stay put
+    }
+
+    skill Blink
+    {
+        cooldown = 4;             // turns until reusable
+        anim = Anim.Burst;
+        action { teleport(radius(2, Empty)); }
+    }
+
+    skill Clone
+    {
+        cooldown = 8;
+        action { spawn(adjacent(Dir.Any, Empty)); }
+    }
+}</pre>
+              <p><b>Directions:</b> Up Down Left Right, UpLeft UpRight DownLeft DownRight,
+              Forward Backward (your side's push forward), ForwardUp ForwardDown
+              BackwardUp BackwardDown, groups Orth / Diag / Any.</p>
+              <p><b>Selectors:</b> adjacent(dir, f?), ring(n, f?), radius(n, f?),
+              line(dir, n, f?), row(f?), col(f?), board(f?), here().
+              <b>Filters:</b> Empty Occupied Enemy Ally Crew Cannon Custom Any,
+              combined with &amp;&amp; || ! (e.g. Enemy &amp;&amp; Crew).</p>
+              <p><b>Skills - actions:</b> teleport(sel), swap(sel), strike(sel),
+              fire(dir, n), spawn(sel) or spawn(Kind.Crew | Kind.Cannon, sel),
+              shield(seconds) (falls back to the skill's timer).
+              <b>Numbers in if:</b> turn, ally, enemy with + - * / % == != &lt; &gt; &lt;= &gt;= &amp;&amp; || !.</p>
+              <p>Statements end with a semicolon, comments // like C. If a rule
+              is impossible this turn it simply yields nothing.</p>
             </details>
           </div>
         </div>
@@ -379,15 +414,15 @@ skill Guard { cooldown 6, timer 8, anim glow, effect shield }</pre>
   </div>
 </div>
 
-<script src="js/engine.js?v=20261208"></script>
-<script src="js/book.js?v=20261208"></script>
-<script src="js/ai.js?v=20261208"></script>
-<script src="js/elo.js?v=20261208"></script>
-<script src="js/coach.js?v=20261208"></script>
-<script src="js/sound.js?v=20261208"></script>
-<script src="js/custom.js?v=20261208"></script>
-<script src="js/ui.js?v=20261208"></script>
-<script src="js/main.js?v=20261208"></script>
-<script src="js/dev.js?v=20261208"></script>
+<script src="js/engine.js?v=20261209"></script>
+<script src="js/book.js?v=20261209"></script>
+<script src="js/ai.js?v=20261209"></script>
+<script src="js/elo.js?v=20261209"></script>
+<script src="js/coach.js?v=20261209"></script>
+<script src="js/sound.js?v=20261209"></script>
+<script src="js/custom.js?v=20261209"></script>
+<script src="js/ui.js?v=20261209"></script>
+<script src="js/main.js?v=20261209"></script>
+<script src="js/dev.js?v=20261209"></script>
 </body>
 </html>
