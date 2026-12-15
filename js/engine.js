@@ -207,10 +207,11 @@ window.HoptureEngine = (function () {
                                         in the same turn it took the corner
      */
 
-  // The cannon's own move set - exactly the crew move set: diagonal steps,
-  // bridge links, diagonal hops and hop-captures (a capture can hit a
-  // cannon too). Used while the cannon stands on the bridge or a hatched
-  // tile. A cannon can never long-hop over two enemy bodies.
+  // The cannon's own move set - the crew move set minus EVERY hop: diagonal
+  // steps and bridge links only, no hop movement and no hop-capture. The
+  // cannon's only attack is its shot (and crew push/pull to reposition it).
+  // Used while the cannon stands on the bridge or a hatched tile. A cannon
+  // can also never long-hop over two enemy bodies.
   function genCannonNormal(s, r, c, color, out, type) {
     for (const [dr, dc] of DIAG) {
       if (canLandOn(s, color, r + dr, c + dc)) {
@@ -221,24 +222,6 @@ window.HoptureEngine = (function () {
       if (canLandOn(s, color, tr, tc)) {
         out.push({ from: [r, c], to: [tr, tc], cap: null, type });
       }
-    }
-    for (const [dr, dc] of ALL8) {
-      const jr = r + dr, jc = c + dc;
-      if (!inPlay(jr, jc)) continue;
-      const j = s.board[jr][jc];
-      if (!j) continue;
-
-      if (pieceCol(j) === opp(color) && !isShielded(j) && dirIn(RULES.captureDirs, dr, dc)) {
-        const lr = r + 2 * dr, lc = c + 2 * dc;
-        if (canLandOn(s, color, lr, lc)) {
-          out.push({ from: [r, c], to: [lr, lc], cap: [jr, jc], type });   // crew, custom or cannon
-        }
-        continue;
-      }
-      if (dr === 0 || dc === 0) continue;          // hops are diagonal only
-      const lr = r + 2 * dr, lc = c + 2 * dc;
-      if (!canLandOn(s, color, lr, lc)) continue;  // hop over own body (crew or cannon)
-      out.push({ from: [r, c], to: [lr, lc], cap: null, type });
     }
   }
 

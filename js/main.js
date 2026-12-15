@@ -695,8 +695,10 @@
       d.style.width = `calc(100%/${E.COLS})`;
       d.style.height = `calc(100%/${E.ROWS})`;
       d.classList.add('draghint');
+      // a capture that stays on its own tile (custom strike) marks the victim
       const pos = m.type === 'shot' ? m.cap
                 : (m.type === 'push' && m.cannon) ? m.cannon.to
+                : (m.cap && m.to[0] === m.from[0] && m.to[1] === m.from[1]) ? m.cap
                 : (m.spawn ? m.spawn : m.to);
       UI.placeTile(d, pos[0], pos[1]);
       els.fx.appendChild(d);

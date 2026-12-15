@@ -202,7 +202,11 @@ window.HoptureUI = (function () {
         + ((m.type === 'bonus' || m.type === 'cbonus') ? ' bonus' : '');
       el.style.width = `calc(100%/${COLS})`;
       el.style.height = `calc(100%/${ROWS})`;
-      setPos(el, m.to[0], m.to[1]);
+      // a capture that keeps the piece on its own tile (custom strike) aims
+      // at the victim - the ring belongs on the victim, not under the piece
+      const spot = (m.cap && m.to[0] === m.from[0] && m.to[1] === m.from[1])
+        ? m.cap : m.to;
+      setPos(el, spot[0], spot[1]);
       fx.appendChild(el);
     }
   }

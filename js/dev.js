@@ -330,8 +330,11 @@ window.HoptureDev = (function () {
                   moves: def.moves, captures: def.captures, skills: def.skills,
                   ok: def.ok, code: $('mkCode').value, icon: icon.map(s => ({ ...s })) };
     C.save(rec);
-    editingId = rec.id;
-    $('mkStatus').textContent = 'Saved "' + rec.name + '" - it is now in the Pieces tab.';
+    // the next Save is a NEW piece unless a piece was explicitly loaded for
+    // editing - keeping the id here would silently overwrite the saved piece
+    // with whatever code is typed next
+    editingId = null;
+    $('mkStatus').textContent = 'Saved "' + rec.name + '" - it is now in the Pieces tab. Load it from the list to edit it.';
     $('mkStatus').className = 'mk-status good';
     refreshAddList();
     refreshCustomList();
