@@ -202,10 +202,23 @@ window.HoptureUI = (function () {
         + ((m.type === 'bonus' || m.type === 'cbonus') ? ' bonus' : '');
       el.style.width = `calc(100%/${COLS})`;
       el.style.height = `calc(100%/${ROWS})`;
-      // a capture that keeps the piece on its own tile (custom strike) aims
-      // at the victim - the ring belongs on the victim, not under the piece
-      const spot = (m.cap && m.to[0] === m.from[0] && m.to[1] === m.from[1])
-        ? m.cap : m.to;
+      const stays = m.cap && m.to[0] === m.from[0] && m.to[1] === m.from[1];
+      if (m.cap && !stays && !(m.to[0] === m.cap[0] && m.to[1] === m.cap[1])) {
+        // hop-capture: the ring belongs on the VICTIM and a dot marks the
+        // landing tile behind it - both tiles run the same capture
+        setPos(el, m.cap[0], m.cap[1]);
+        fx.appendChild(el);
+        const d = document.createElement('div');
+        d.className = 'dot';
+        d.style.width = `calc(100%/${COLS})`;
+        d.style.height = `calc(100%/${ROWS})`;
+        setPos(d, m.to[0], m.to[1]);
+        fx.appendChild(d);
+        continue;
+      }
+      // strike stays on its own tile, reach lands ON the victim - the ring
+      // belongs on the victim, not under the piece
+      const spot = stays ? m.cap : m.to;
       setPos(el, spot[0], spot[1]);
       fx.appendChild(el);
     }
@@ -997,6 +1010,21 @@ window.HoptureUI = (function () {
     syncLabel();
   }
 
+  /* ---------------- toast (custom popup, never a native alert) ---------------- */
+
+  let toastEl = null, toastTimer = 0;
+  function toast(msg) {
+    if (!toastEl) {
+      toastEl = document.createElement('div');
+      toastEl.className = 'toast';
+      document.body.appendChild(toastEl);
+    }
+    toastEl.textContent = String(msg);
+    toastEl.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2000);
+  }
+
   /* ---------------- master render ---------------- */
 
   function render(state, ctx) {
@@ -1009,6 +1037,6 @@ window.HoptureUI = (function () {
 
   return {
     init, render, tileFromPoint, placeTile: setPos, SYM, SYM_ORDER,
-    addArrow, previewArrow, commitArrow, clearArrows, customSelect
+    addArrow, previewArrow, commitArrow, clearArrows, customSelect, toast
   };
 })();

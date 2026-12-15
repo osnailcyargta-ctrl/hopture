@@ -20,7 +20,9 @@
            //                                            right, black goes left)
            step(Dir.Forward);          // walk 1 tile onto an empty tile
            step(Dir.Diag);
-           jump(Dir.Diag);             // leap over an adjacent body, land behind
+           jump(Dir.Diag);             // leap over an own piece or a cannon,
+                                       // land behind - never over a capturable
+                                       // enemy (that is the capture block's job)
            run(Dir.Forward, 3);        // run up to 3 tiles, stop at the first body
            fly(Dir.Any, 2);            // pass THROUGH bodies, land within 2
            if (turn >= 5) { run(Dir.Forward, 6); }
@@ -776,6 +778,11 @@ window.HoptureCustom = (function () {
           for (const [dr, dc] of dirList(st.dir, color)) {
             const jr = r + dr, jc = c + dc;
             if (!En.inPlay(jr, jc) || s.board[jr][jc] === null) continue;
+            // hopping over a capturable enemy is the CAPTURE block's job:
+            // a plain move jump would land on the same tile, win the click
+            // match and silently swallow the kill - the enemy survived while
+            // the user was sure they had captured it
+            if (En.capturable(s.board[jr][jc], color)) continue;
             if (land(r + 2 * dr, c + 2 * dc)) {
               out.push({ from, to: [r + 2 * dr, c + 2 * dc], cap: null, type: "jump" });
             }

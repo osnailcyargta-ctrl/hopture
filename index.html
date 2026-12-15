@@ -252,10 +252,11 @@
       <summary>Rules</summary>
       <ul>
         <li><b>Movement:</b> step one tile diagonally onto an empty tile, or hop diagonally over an adjacent piece onto the empty tile beyond. Hopping your own piece is movement only. The bridge tiles link sideways to cross between the two halves. The cannon can only move at the bridge or the hatched corner and only by stepping diagonally - it never hops over anything. For alternative cannon movement you can push your cannon with your other piece forward, backward, up, or down, but you cannot push your enemy's cannon. If the tile ahead is blocked you can also <b>pull</b> instead: step one tile back along the shared row or column and your cannon follows into your tile, so the cannon never has to stay stuck.</li>
-        <li><b>Capture:</b> jump over an adjacent enemy piece in any of the 8 directions and land on the empty tile behind it - the enemy piece is removed. Crew pieces cannot capture cannons. The cannon itself can NEVER capture by hopping - its only attack is the once-per-game <b>shot</b> straight down its own row: the first body in the line is hit, even your own piece, and cannon bodies are hit too.</li>
+        <li><b>Capture:</b> jump over an adjacent enemy piece in any of the 8 directions and land on the empty tile behind it - the enemy piece is removed. Click the enemy itself or the landing tile behind it, both run the capture. Crew pieces can NEVER capture cannons - a cannon body is only dead weight to hop over. The cannon itself can NEVER capture by hopping - its only attack is the once-per-game <b>shot</b> straight down its own row: the first body in the line is hit, even your own piece, and cannon bodies are hit too.</li>
         <li><b>Stalemate:</b> 50 turns without a capture is a draw. The counter resets on every capture.</li>
         <li><b>Hatched corner:</b> the hatched tile can only be entered by its owner and gives one mandatory bonus step when you land there - no skipping.</li>
         <li><b>Win:</b> capture all 4 enemy crew pieces. Cannons never count.</li>
+        <li><b>Custom pieces:</b> a custom piece does exactly what its script says. Its <b>move</b> rules never cross a capturable enemy - crossing enemies is what its <b>capture</b> rules are for, so write both. Its <b>skills</b> need their cooldown to reach 0 (purple ring on the board while ready).</li>
       </ul>
     </details>
 
@@ -345,7 +346,7 @@
     move
     {
         step(Dir.Forward);        // walk 1 tile
-        jump(Dir.Diag);           // leap over an adjacent body, land behind
+        jump(Dir.Diag);           // leap over an own piece or a cannon, land behind
         run(Dir.Left, 3);         // run up to 3, stops at the first body
         fly(Dir.Any, 2);          // pass THROUGH bodies, land within 2
         if (turn >= 5) { run(Dir.Forward, 6); }
@@ -353,10 +354,12 @@
 
     capture
     {
-        jump(Dir.Any);            // hop over an enemy, land behind it
+        jump(Dir.Any);            // hop over an enemy, land behind it - kills it
         reach(Dir.Diag, 2);       // chess style: land ON the first enemy
         strike(Dir.Forward, 3);   // shoot the first enemy, stay put
     }
+    // move jumps never cross a capturable enemy - crossing enemies is what
+    // the capture block is for, so give every piece a capture rule
 
     skill Blink
     {
@@ -414,15 +417,15 @@
   </div>
 </div>
 
-<script src="js/engine.js?v=20261215"></script>
-<script src="js/book.js?v=20261215"></script>
-<script src="js/ai.js?v=20261215"></script>
-<script src="js/elo.js?v=20261215"></script>
-<script src="js/coach.js?v=20261215"></script>
-<script src="js/sound.js?v=20261215"></script>
-<script src="js/custom.js?v=20261215"></script>
-<script src="js/ui.js?v=20261215"></script>
-<script src="js/main.js?v=20261215"></script>
-<script src="js/dev.js?v=20261215"></script>
+<script src="js/engine.js?v=20261216"></script>
+<script src="js/book.js?v=20261216"></script>
+<script src="js/ai.js?v=20261216"></script>
+<script src="js/elo.js?v=20261216"></script>
+<script src="js/coach.js?v=20261216"></script>
+<script src="js/sound.js?v=20261216"></script>
+<script src="js/custom.js?v=20261216"></script>
+<script src="js/ui.js?v=20261216"></script>
+<script src="js/main.js?v=20261216"></script>
+<script src="js/dev.js?v=20261216"></script>
 </body>
 </html>

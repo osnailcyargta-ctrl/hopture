@@ -159,20 +159,42 @@ window.HoptureAI = (function () {
 
   function analyzeMove(s, played) {
     const color = s.turn;
-    const depth = 3;
+    const root = E.genMoves(s, color);
+    // Grading budget: with custom pieces the tree explodes and the old
+    // full-width depth-3 pass with NO deadline froze the tab for seconds
+    // after every move ("the game lags"). Fewer moves -> deeper look.
+    const depth = root.length > 24 ? 2 : 3;
+    const deadline = Date.now() + 900;
 
-    const scored = E.genMoves(s, color)
-      .map(mv => ({
-        key: E.moveKey(mv),
-        score: search(E.normalize(E.applyMove(s, mv)), depth - 1, -Infinity, Infinity, color, Infinity)
-      }))
-      .sort((a, b) => b.score - a.score);
+    const scored = [];
+    for (const mv of root) {
+      const child = E.normalize(E.applyMove(s, mv));
+      let sc;
+      try {
+        sc = search(child, depth - 1, -Infinity, Infinity, color, deadline);
+      } catch (err) {
+        if (err !== TIMEOUT) throw err;
+        // budget gone: a static score keeps the grades sane without hanging
+        sc = evaluate(child, color);
+      }
+      scored.push({ key: E.moveKey(mv), score: sc });
+    }
+    scored.sort((a, b) => b.score - a.score);
 
     const best = scored[0];
     const mine = scored.find(x => x.key === E.moveKey(played));
     const playedScore = mine ? mine.score : best.score;
-    const loss = Math.max(0, best.score - playedScore);
-    const isBest = loss === 0;
+    // Mate scores dwarf everything else (100000 vs a few hundred). Without
+    // normalizing, ONE forced win inside the horizon made every other move
+    // look like a -100000 loss -> every quiet move got graded '??' blunder.
+    const MATE = 90000;
+    const bestWins = best.score >= MATE, playedWins = playedScore >= MATE;
+    const playedDies = playedScore <= -MATE;
+    let loss = Math.max(0, best.score - playedScore);
+    if (bestWins && playedWins) loss = 0;
+    else if (bestWins && !playedWins) loss = Math.min(loss, 60);   // skipped a forced win: ?!, not ?? 
+    if (playedDies && !bestWins) loss = Math.max(loss, 140);       // walked into a loss: real blunder
+    const isBest = loss === 0 && best.score === playedScore;
     const second = scored.length > 1 ? scored[1].score : null;
 
     // Does the move hang one of your pieces - and can it be defended? If

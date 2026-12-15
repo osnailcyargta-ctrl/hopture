@@ -289,20 +289,21 @@
       return;
     }
 
-    // with a piece selected, any move aiming at this tile wins first - that
-    // covers captures, cannon shots (the target may be YOUR own piece) and
-    // pushes onto your own cannon or the golden arrow tile
+    // with a piece selected, the move that aims at this tile wins - captures
+    // (victim tile OR the landing tile behind the victim) before plain moves
     if (selected) {
       const legal = E.genMoves(state, state.turn);
       const mine = legal.filter(mv => E.same(mv.from, selected));
-      // cannon shots are drag-only: clicking the target never fires
-      let m = mine.find(mv => mv.type !== 'shot' && E.same(mv.to, [r, c]));
-      if (!m) m = mine.find(mv => mv.spawn && E.same(mv.spawn, [r, c]));   // skill spawn drop
-      if (!m) m = mine.find(mv => mv.cap && mv.type !== 'shot' && E.same(mv.cap, [r, c]));
-      if (!m) m = mine.find(mv => mv.type === 'push' && mv.cannon && E.same(mv.cannon.to, [r, c]));
+      const m = pickMove(mine, r, c);
       if (m) {
         humanMove(m);
         return;
+      }
+      // nothing matched: an enemy piece sits there - say WHY it is no target
+      if (v && E.pieceCol(v) !== state.turn) {
+        if (E.isCannon(v)) UI.toast('Cannons can never be captured. Hop over them, or fire your own cannon.');
+        else if (E.isShielded(v)) UI.toast('That piece is shielded right now - wait for the shield to run out.');
+        else UI.toast('No capture there. Click one of the highlighted tiles.');
       }
     }
 
@@ -315,6 +316,20 @@
 
     selected = null;
     render();
+  }
+
+  // Which move does a click / drop on tile [r, c] execute? Captures come
+  // FIRST: the victim tile itself, then a capture's landing tile behind the
+  // victim (the user hops "over" the enemy and clicks the far side), then a
+  // plain move, then a skill spawn drop, then a cannon push. Cannon shots
+  // stay drag-only and are matched by the caller before this runs.
+  function pickMove(mine, r, c) {
+    let m = mine.find(mv => mv.cap && mv.type !== 'shot' && E.same(mv.cap, [r, c]));
+    if (!m) m = mine.find(mv => mv.cap && mv.type !== 'shot' && E.same(mv.to, [r, c]));
+    if (!m) m = mine.find(mv => mv.type !== 'shot' && E.same(mv.to, [r, c]));
+    if (!m) m = mine.find(mv => mv.spawn && E.same(mv.spawn, [r, c]));
+    if (!m) m = mine.find(mv => mv.type === 'push' && mv.cannon && E.same(mv.cannon.to, [r, c]));
+    return m || null;
   }
 
   function humanMove(m) {
@@ -415,10 +430,7 @@
     const col = E.pieceCol(selV);
     const legal = cfg.sandbox.legal ?
       E.genMoves(state, col).filter(m => E.same(m.from, selected)) : [];
-    let m = legal.find(mv => mv.cap && E.same(mv.cap, [r, c]));
-    if (!m) m = legal.find(mv => E.same(mv.to, [r, c]) && !E.same(mv.from, mv.to));
-    if (!m) m = legal.find(mv => mv.spawn && E.same(mv.spawn, [r, c]));
-    if (!m) m = legal.find(mv => mv.type === 'push' && mv.cannon && E.same(mv.cannon.to, [r, c]));
+    const m = pickMove(legal, r, c);
     if (m) { sandboxExecute(m); return; }
     const tv = pieceAt(r, c);
     if (cfg.sandbox.illegal &&
@@ -598,7 +610,8 @@
   /* ---------------- state snapshot (debug copy) ---------------- */
 
   function stateSnapshot() {
-    const white = [], black = [], cannons = [], boardText = [];
+    const white = [], black = [], cannons = [], customs = [], boardText = [];
+    const reg = window.HoptureCustom;
     for (let r = 0; r < E.ROWS; r++) {
       let line = '';
       for (let c = 0; c < E.COLS; c++) {
@@ -609,6 +622,13 @@
           cannons.push({ side: v.col, tile: E.tileCode(r, c),
                          canShoot: !v.shot, armed: E.onCannonSpot(r, c) });
           line += v.col === 'w' ? 'C' : 'K';
+        }
+        else if (E.isCustom(v)) {
+          const def = reg ? reg.get(v.def) : null;
+          customs.push({ side: v.col, tile: E.tileCode(r, c),
+                         piece: def ? def.name : v.def, shielded: E.isShielded(v),
+                         cooldown: v.cd || 0 });
+          line += v.col === 'w' ? 'U' : 'V';
         }
         else line += E.PLAY[r][c] ? '.' : ' ';
       }
@@ -632,7 +652,7 @@
       },
       specialTiles: { white: E.tileCode(...E.RULES.special.w.tile), black: E.tileCode(...E.RULES.special.b.tile) },
       cannonSpots: E.RULES.cannonSpots.map(t => E.tileCode(t[0], t[1])),
-      white, black, cannons,
+      white, black, cannons, customs,
       boardText
     };
   }
@@ -695,13 +715,26 @@
       d.style.width = `calc(100%/${E.COLS})`;
       d.style.height = `calc(100%/${E.ROWS})`;
       d.classList.add('draghint');
-      // a capture that stays on its own tile (custom strike) marks the victim
+      // a capture that keeps the piece on its own tile (custom strike) marks
+      // the victim, not the tile under the piece
+      const stays = m.cap && m.to[0] === m.from[0] && m.to[1] === m.from[1];
       const pos = m.type === 'shot' ? m.cap
                 : (m.type === 'push' && m.cannon) ? m.cannon.to
-                : (m.cap && m.to[0] === m.from[0] && m.to[1] === m.from[1]) ? m.cap
+                : stays ? m.cap
+                : m.cap ? m.cap                     // the capture ring belongs on the VICTIM
                 : (m.spawn ? m.spawn : m.to);
       UI.placeTile(d, pos[0], pos[1]);
       els.fx.appendChild(d);
+      // a hop-capture lands BEHIND the victim: ring on the victim, dot on the
+      // landing tile - clicking or dropping on either tile executes the kill
+      if (m.cap && !stays && !(m.to[0] === m.cap[0] && m.to[1] === m.cap[1])) {
+        const d2 = document.createElement('div');
+        d2.className = 'dot draghint';
+        d2.style.width = `calc(100%/${E.COLS})`;
+        d2.style.height = `calc(100%/${E.ROWS})`;
+        UI.placeTile(d2, m.to[0], m.to[1]);
+        els.fx.appendChild(d2);
+      }
     }
   }
 
@@ -796,11 +829,9 @@
       // the cannon itself never fires - the cannon just snaps back.
       const shot = d.legal.find(m => m.type === 'shot' && E.same(m.cap, t));
       if (shot) { exec(shot); return; }
-      // dropping onto another capturable piece counts as that capture
-      const capMove = d.legal.find(m => m.cap && E.same(m.cap, t));
-      if (capMove) { exec(capMove); return; }
-      let m = d.legal.find(mv => mv.type !== 'shot' && E.same(mv.to, t));
-      if (!m) m = d.legal.find(mv => mv.type === 'push' && mv.cannon && E.same(mv.cannon.to, t));
+      // everything else: captures (victim tile or the landing behind it)
+      // before plain moves, spawn drops and pushes
+      const m = pickMove(d.legal, t[0], t[1]);
       if (m) { exec(m); return; }
       // sandbox fallback: the drop was not a legal move - if free moves are
       // on, the piece simply goes there anyway (capturing whatever sits on
