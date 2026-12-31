@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Hopture</title>
+<meta name="claude:search" content="Hopture is a playable board game that mixes checkers and chess on a green board shaped like two camps joined by a bridge. Play bots, coaches or a friend on one screen, hop over enemies to capture them, fire cannons, and switch on any of 20 rule twists such as atomic captures, portals or a collapsing board. The dark layout resembles an online chess site." />
+<meta name="theme-color" content="#302e2b" />
+<link rel="icon" type="image/svg+xml" href="assets/favicon.svg" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@600;700;800&family=Noto+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+
+<nav class="nav">
+  <a class="brand" href="./"><img src="assets/logo.svg" alt="" /><span>hopture</span></a>
+  <button data-tab-go="new"><svg viewBox="0 0 24 24"><path d="M7 4v16l13-8z"/></svg><span>Play</span></button>
+  <button data-tab-go="rules"><svg viewBox="0 0 24 24"><path d="M5 3h11a3 3 0 0 1 3 3v15H8a3 3 0 0 1-3-3zm3 4v2h8V7zm0 4v2h8v-2zm0 6a1 1 0 0 0 0 2h9v-2z"/></svg><span>Rules</span></button>
+  <i class="grow"></i>
+  <a href="https://github.com/osnailcyargta-ctrl/hopture" target="_blank" rel="noopener"><svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 0 0-3.2 19.5c.5.1.7-.2.7-.5v-1.8c-2.8.6-3.4-1.3-3.4-1.3-.5-1.1-1.1-1.5-1.1-1.5-.9-.6.1-.6.1-.6 1 .1 1.5 1 1.5 1 .9 1.6 2.4 1.1 2.9.9.1-.7.4-1.1.6-1.4-2.2-.2-4.6-1.1-4.6-5 0-1 .4-2 1-2.6-.1-.3-.4-1.3.1-2.7 0 0 .9-.3 2.8 1a9.6 9.6 0 0 1 5.1 0c1.9-1.3 2.8-1 2.8-1 .5 1.4.2 2.4.1 2.7.6.7 1 1.6 1 2.6 0 3.9-2.4 4.7-4.6 5 .4.3.7.9.7 1.900V21c0 .300.2.600.7.500A10 10 0 0 0 12 2z"/></svg><span>GitHub</span></a>
+  <button id="soundBtn" aria-label="Sound"><svg viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9z"/><g class="waves" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M15.5 8.500a5 5 0 0 1 0 7"/><path d="M18.5 5.500a9 9 0 0 1 0 13"/></g><path class="mute" d="M16 9l5 6m0-6l-5 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span>Sound</span></button>
+</nav>
+
+<main class="layout">
+  <section class="stage">
+    <div class="player" id="cardTop"></div>
+    <div class="board-row">
+      <div class="eval"><div id="evalFill"></div><b id="evalText"></b></div>
+      <div class="board-frame" id="boardFrame">
+        <div id="board" class="board" aria-label="Hopture board">
+          <div id="cells" class="cells"></div>
+          <div id="hints" class="hints"></div>
+          <div id="pieces" class="pieces"></div>
+          <svg id="arrows" class="arrows" viewBox="0 0 11 9"><g id="arrowGroup"></g></svg>
+        </div>
+        <div class="void tr"><div class="bubble" id="coachText"></div></div>
+        <div class="void bl" id="active"></div>
+        <canvas id="fx"></canvas>
+      </div>
+    </div>
+    <div class="player" id="cardBottom"></div>
+  </section>
+
+  <aside class="panel">
+    <div class="tabs" role="tablist">
+      <button data-tab-go="new" role="tab"><svg viewBox="0 0 24 24"><path d="M10 4h4v6h6v4h-6v6h-4v-6H4v-4h6z"/></svg>New game</button>
+      <button data-tab-go="game" role="tab"><svg viewBox="0 0 24 24"><path d="M4 5h16v3H4zm0 5.500h16v3H4zM4 16h10v3H4z"/></svg>Moves</button>
+      <button data-tab-go="rules" role="tab"><svg viewBox="0 0 24 24"><path d="M5 3h11a3 3 0 0 1 3 3v15H8a3 3 0 0 1-3-3zm3 4v2h8V7zm0 4v2h8v-2zm0 6a1 1 0 0 0 0 2h9v-2z"/></svg>Rules</button>
+    </div>
+
+    <section class="tab" id="tab-new">
+      <div class="scroll">
+        <div class="seg" id="modeSeg">
+          <button data-mode="bot">Bot</button>
+          <button data-mode="coach">Coach</button>
+          <button data-mode="hotseat">Hotseat</button>
+        </div>
+        <div class="foes" id="foes"></div>
+        <div class="sides" id="sides">
+          <button data-side="w" aria-label="White"><i class="disc w"></i></button>
+          <button data-side="r" aria-label="Random"><i class="disc r"></i></button>
+          <button data-side="b" aria-label="Black"><i class="disc b"></i></button>
+        </div>
+        <div class="record"><span>Rating <b id="eloRating"></b></span><span>Peak <b id="eloPeak"></b></span><span id="eloRecord"></span><button id="eloResetBtn">Reset</button></div>
+        <div class="twist-head"><h2>Rule twists</h2><b id="twistCount"></b><button id="twistClear">Clear</button><button id="twistRandom"><svg viewBox="0 0 24 24"><path d="M4 7h3.500l9 10H20m0 0-2.5-2.500M20 17l-2.5 2.500M4 17h3.500l2.5-2.800M14 9.8 16.5 7H20m0 0-2.5-2.500M20 7l-2.5 2.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Shuffle</button></div>
+        <div class="twists" id="twists"></div>
+      </div>
+      <button id="playBtn" class="btn primary big">Play</button>
+    </section>
+
+    <section class="tab" id="tab-game">
+      <div id="sandboxCard" class="sandbox" hidden>
+        <div class="rowline"><span>Legal moves</span><button id="sbLegal" class="swt" type="button" aria-label="Legal moves"><span class="knob"></span></button></div>
+        <div class="rowline"><span>Free moves</span><button id="sbIllegal" class="swt" type="button" aria-label="Free moves"><span class="knob"></span></button></div>
+        <div class="rowline"><span>No draw limit</span><button id="sbNoDraw" class="swt" type="button" aria-label="No draw limit"><span class="knob"></span></button></div>
+        <div class="rowline"><span>No game over</span><button id="sbNoEnd" class="swt" type="button" aria-label="No game over"><span class="knob"></span></button></div>
+        <div class="btnrow three"><button id="sbAdd" class="btn">Add piece</button><button id="sbDelete" class="btn">Delete</button><button id="sbExit" class="btn">Exit</button></div>
+      </div>
+      <div id="moveList" class="move-list"></div>
+      <div class="controls">
+        <button id="undoBtn" aria-label="Undo" title="Undo"><svg viewBox="0 0 24 24"><path d="M9 7H15a5 5 0 0 1 0 10H8M9 7l3.5-3.500M9 7l3.5 3.5" transform="translate(-2 1)"/></svg></button>
+        <button id="flipBtn" aria-label="Flip board" title="Flip board"><svg viewBox="0 0 24 24"><path d="M8 20V5M8 5 4 9M8 5l4 4M16 4v15m0 0 4-4m-4 4-4-4"/></svg></button>
+        <i class="grow"></i>
+        <button id="navFirst" aria-label="First move"><svg viewBox="0 0 24 24"><path d="M6 5v14M18 5l-8 7 8 7"/></svg></button>
+        <button id="navPrev" aria-label="Previous move"><svg viewBox="0 0 24 24"><path d="M15.5 5l-8 7 8 7"/></svg></button>
+        <button id="navNext" aria-label="Next move"><svg viewBox="0 0 24 24"><path d="M8.5 5l8 7-8 7"/></svg></button>
+        <button id="navLast" aria-label="Last move"><svg viewBox="0 0 24 24"><path d="M18 5v14M6 5l8 7-8 7"/></svg></button>
+      </div>
+    </section>
+
+    <section class="tab" id="tab-rules">
+      <div class="scroll rules">
+        <h2>Goal</h2>
+        <p>Take all four enemy crew. Cannons do not count.</p>
+        <h2>Crew</h2>
+        <p>Step one tile diagonally, or hop diagonally over any neighbor onto the empty tile behind it. The three bridge tiles also connect sideways.</p>
+        <p>Hop over an enemy crew in any of the eight directions to capture it. Cannons cannot be captured this way.</p>
+        <h2>Cannons</h2>
+        <p>Each fires once, straight at the enemy side, and removes the first piece in the row. That includes your own.</p>
+        <p>A crew right beside its cannon can push it one tile ahead or pull it one tile back. On the bridge and on your hatched corner a cannon walks by itself.</p>
+        <h2>Hatched corner</h2>
+        <p>Only the owner may enter. Landing there gives a forced bonus step: White goes left or down, Black goes right or up.</p>
+        <h2>Draw</h2>
+        <p>50 turns without a capture, or both sides stuck.</p>
+      </div>
+    </section>
+  </aside>
+</main>
+
+<div id="overlay" class="overlay" hidden>
+  <div class="ov-card" id="ovCard" role="dialog" aria-labelledby="endTitle">
+    <button id="ovClose" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+    <h2 id="endTitle"></h2>
+    <p id="endSub"></p>
+    <div id="endBody"></div>
+    <button id="againBtn" class="btn primary big">Rematch</button>
+    <div class="btnrow"><button id="endNewBtn" class="btn">New game</button><button id="endUndoBtn" class="btn">Undo</button></div>
+  </div>
+</div>
+
+<div id="devBanner" class="dev-banner" style="display:none"></div>
+
+<div id="devPanel" class="devpanel">
+  <div class="dev-card">
+    <div class="dev-head">
+      <span class="dev-title">Dev Panel</span>
+      <button id="devClose" class="icon-btn" title="Close">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+    <div class="dev-tabs">
+      <button data-tab="pieces" class="active">Pieces</button>
+      <button data-tab="maker">Custom piece</button>
+      <button data-tab="sandbox">Sandbox</button>
+      <button data-tab="bvb">Bot vs Bot</button>
+    </div>
+    <div class="dev-body">
+
+      <section id="devTab-pieces" class="dev-tab active">
+        <div class="rowline"><span>Piece</span>
+          <select id="devAddType"></select>
+        </div>
+        <div class="rowline"><span>Side for custom</span>
+          <div class="seg" id="devSideSeg" style="width:160px">
+            <button data-dside="w" class="active">White</button>
+            <button data-dside="b">Black</button>
+          </div>
+        </div>
+        <button id="devPlaceBtn" class="btn primary" style="margin-top:10px">Place on board</button>
+        <div class="card-title gap">Saved custom pieces</div>
+        <div id="devCustomList"></div>
+      </section>
+
+      <section id="devTab-maker" class="dev-tab">
+        <div class="mk-cols">
+          <div class="mk-left">
+            <div class="card-title">Icon designer - drag the shapes into a logo</div>
+            <div id="icCanvas" class="ic-canvas"></div>
+            <div class="ic-palette">
+              <button data-shape="triangle" title="Triangle"><svg viewBox="0 0 100 100"><polygon points="50,8 94,90 6,90"/></svg></button>
+              <button data-shape="square" title="Square"><svg viewBox="0 0 100 100"><rect x="14" y="14" width="72" height="72" rx="8"/></svg></button>
+              <button data-shape="circle" title="Circle"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="42"/></svg></button>
+              <button data-shape="rect" title="Rectangle"><svg viewBox="0 0 100 100"><rect x="2" y="26" width="96" height="48" rx="8"/></svg></button>
+              <button data-shape="hexagon" title="Hexagon"><svg viewBox="0 0 100 100"><polygon points="50,4 92,27 92,73 50,96 8,73 8,27"/></svg></button>
+            </div>
+            <div class="ic-ctrls">
+              <label>Size <input type="range" id="icSize" min="10" max="100" value="42" disabled></label>
+              <label>Rotate <input type="range" id="icRot" min="0" max="359" value="0" disabled></label>
+              <input type="color" id="icColor" value="#e05656" disabled>
+              <button id="icDel" class="btn btn-sm" disabled>Delete</button>
+              <button id="icClear" class="btn btn-sm">Clear all</button>
+            </div>
+            <div class="card-title gap">Preview</div>
+            <div class="mk-preview">
+              <span class="mk-chip w"><span id="mkPreviewW" class="cu-icon"></span></span>
+              <span class="mk-chip b"><span id="mkPreviewB" class="cu-icon"></span></span>
+            </div>
+          </div>
+          <div class="mk-right">
+            <div class="card-title">Behaviour code - Hopture Piece Language</div>
+            <textarea id="mkCode" rows="14" spellcheck="false"></textarea>
+            <div id="mkErrors" class="mk-errors"></div>
+            <div class="card-title gap">Default animation (writes the anim line)</div>
+            <div id="mkAnims" class="mk-anims">
+              <button data-anim="sparkle">sparkle</button><button data-anim="flash">flash</button>
+              <button data-anim="pulse">pulse</button><button data-anim="shake">shake</button>
+              <button data-anim="spin">spin</button><button data-anim="bounce">bounce</button>
+              <button data-anim="glow">glow</button><button data-anim="burst">burst</button>
+            </div>
+            <div class="btnrow" style="margin-top:10px">
+              <button id="mkExample" class="btn">Templates</button>
+              <button id="mkSave" class="btn primary">Save piece</button>
+            </div>
+            <div id="mkStatus" class="mk-status"></div>
+            <details class="mk-help">
+              <summary>Syntax help - C style, one piece per script</summary>
+              <pre>piece Ninja
+{
+    anim = Anim.Pulse;            // default animation (8 choices)
+
+    move
+    {
+        step(Dir.Forward);        // walk 1 tile
+        jump(Dir.Diag);           // leap over an own piece or a cannon, land behind
+        run(Dir.Left, 3);         // run up to 3, stops at the first body
+        fly(Dir.Any, 2);          // pass THROUGH bodies, land within 2
+        if (turn >= 5) { run(Dir.Forward, 6); }
+    }
+
+    capture
+    {
+        jump(Dir.Any);            // hop over an enemy, land behind it - kills it
+        reach(Dir.Diag, 2);       // chess style: land ON the first enemy
+        strike(Dir.Forward, 3);   // shoot the first enemy, stay put
+    }
+    // move jumps never cross a capturable enemy - crossing enemies is what
+    // the capture block is for, so give every piece a capture rule
+
+    skill Blink
+    {
+        cooldown = 4;             // turns until reusable
+        anim = Anim.Burst;
+        action { teleport(radius(2, Empty)); }
+    }
+
+    skill Clone
+    {
+        cooldown = 8;
+        action { spawn(adjacent(Dir.Any, Empty)); }
+    }
+}</pre>
+              <p><b>Directions:</b> Up Down Left Right, UpLeft UpRight DownLeft DownRight,
+              Forward Backward (your side's push forward), ForwardUp ForwardDown
+              BackwardUp BackwardDown, groups Orth / Diag / Any.</p>
+              <p><b>Selectors:</b> adjacent(dir, f?), ring(n, f?), radius(n, f?),
+              line(dir, n, f?), row(f?), col(f?), board(f?), here().
+              <b>Filters:</b> Empty Occupied Enemy Ally Crew Cannon Custom Any,
+              combined with &amp;&amp; || ! (e.g. Enemy &amp;&amp; Crew).</p>
+              <p><b>Skills - actions:</b> teleport(sel), swap(sel), strike(sel),
+              fire(dir, n), spawn(sel) or spawn(Kind.Crew | Kind.Cannon, sel),
+              shield(seconds) (falls back to the skill's timer).
+              <b>Numbers in if:</b> turn, ally, enemy with + - * / % == != &lt; &gt; &lt;= &gt;= &amp;&amp; || !.</p>
+              <p>Statements end with a semicolon, comments // like C. If a rule
+              is impossible this turn it simply yields nothing.</p>
+            </details>
+          </div>
+        </div>
+      </section>
+
+      <section id="devTab-sandbox" class="dev-tab">
+        <p class="muted">Sandbox melts the rules: move any piece of either side, legally or not, add and delete pieces, switch off the draw limit or the whole game-over check. The toggles appear in the sidebar while the sandbox is on.</p>
+        <div class="btnrow"><button id="devSandboxBtn" class="btn primary">Enter sandbox</button>
+        <button id="copyBtn" class="btn">Copy state</button></div>
+      </section>
+
+      <section id="devTab-bvb" class="dev-tab">
+        <div class="rowline"><span>White Elo</span>
+          <input id="bvbW" type="number" min="100" max="1000" value="400" style="width:110px">
+        </div>
+        <div class="rowline"><span>Black Elo</span>
+          <input id="bvbB" type="number" min="100" max="1000" value="400" style="width:110px">
+        </div>
+        <div class="btnrow" style="margin-top:10px">
+          <button id="bvbStart" class="btn primary">Start</button>
+          <button id="bvbStop" class="btn">Stop</button>
+          <button id="bvbRestart" class="btn">Restart</button>
+          <button id="bvbUndo" class="btn">Undo</button>
+        </div>
+        <div id="bvbStatus" class="muted tinyhint">Not in bot vs bot mode - press Start.</div>
+      </section>
+
+    </div>
+  </div>
+</div>
+
+<script src="js/engine.js"></script>
+<script src="js/book.js"></script>
+<script src="js/custom.js"></script>
+<script src="js/ai.js"></script>
+<script src="js/brain.js"></script>
+<script src="js/elo.js"></script>
+<script src="js/coach.js"></script>
+<script src="js/sound.js"></script>
+<script src="js/art.js"></script>
+<script src="js/fx.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/main.js"></script>
+<script src="js/dev.js"></script>
+</body>
+</html>
